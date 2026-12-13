@@ -22,7 +22,7 @@ The latest recorded lab commit is `9275cebef75608d56c12d6bd75bb46389420b1fa` (20
 - Playwright 1.56.1: test step failed.
 - Playwright 1.65.1: test step passed.
 
-The failed 1.56.1 job was queued for a retry during this audit. Its retry result is not yet included in this report. The earlier statement that the latest run was entirely green is not supported by the workflow record currently visible.
+The failed 1.56.1 job was retried during this audit and failed again at the test step; the 1.65.1 job remained passing. The retry therefore confirms that the 1.56.1 failure is reproducible at the workflow level, although the Actions log content was not available through the connected GitHub read interface. A new PR workflow run (#12) is currently running both matrix versions with the added tests. The earlier statement that the latest run was entirely green is not supported by the workflow record currently visible.
 
 ## Confirmed upstream security fixes reviewed
 
