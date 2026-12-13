@@ -126,55 +126,36 @@ The current `ResizeObserver::isReachableFromOpaqueRoots()` and `InternalObserver
 - `Source/WebCore/dom/InternalObserverFromScript.cpp`
 - [Fix commit](https://github.com/WebKit/WebKit/commit/90afb9b2b2befd6f1c62b175919cf24c4edb1ece)
 
-## New candidate under active investigation: sandbox custom-protocol activation
+## Cocoa forged-user-gesture issue: fixed upstream
 
-**Classification:** STRONG CANDIDATE — NOT REPRODUCED  
-**Affected source path:** Cocoa-only navigation policy in `Source/WebKit/UIProcess/WebPageProxy.cpp`  
-**Current upstream revision:** `0696be630083dd5fb2d3af338ea4bb12eff38078`  
-**Relevant security hardening commit:** [c3bf469630b2f91d17a6f0d3ea10bfc22089fc48](https://github.com/WebKit/WebKit/commit/c3bf469630b2f91d17a6f0d3ea10bfc22089fc48)
+**Classification:** HISTORICAL ISSUE — FIXED UPSTREAM; NOT A NEW FINDING  
+**Affected source path:** `Source/WebKit/UIProcess/WebPageProxy.cpp`  
+**Upstream fix:** [c3bf469630b2f91d17a6f0d3ea10bfc22089fc48](https://github.com/WebKit/WebKit/commit/c3bf469630b2f91d17a6f0d3ea10bfc22089fc48)  
+**Native regression test:** `LayoutTests/ipc/decide-policy-for-navigation-action-forged-data.html`
 
-### Observation
+### What the upstream commit establishes
 
-The December 7 navigation-policy hardening commit documents that a compromised WebContent process can supply a forged `userGestureTokenIdentifier`. The UIProcess now creates/looks up the corresponding `API::UserInitiatedAction` and, when `verifyWindowOpenUserGestureFromUIProcess()` is enabled, calls `consumeIfNotVerifiablyFromUIProcess()` to mark an unverified action consumed. The commit also adds validation for `NavigationActionData.invalidURLString`.
+The upstream commit message explicitly documents that a compromised WebContent process could forge a non-null `userGestureTokenIdentifier`. Before the fix, `decidePolicyForNavigationAction()` did not call `consumeIfNotVerifiablyFromUIProcess()` on the resulting `API::UserInitiatedAction`. Safari's `ExternalURLNavigationHandler` could therefore treat the navigation as user initiated and proceed to external URL handling without the expected confirmation.
 
-In current `WebPageProxy.cpp`, the normal navigation path performs that consumption at approximately lines 12775–12778. Shortly afterward, the Cocoa-only sandbox custom-protocol check at approximately lines 12797–12803 calls:
+The fix applies `consumeIfNotVerifiablyFromUIProcess()` in both `decidePolicyForNavigationAction()` and `decidePolicyForNewWindowAction()`, gated by `VerifyWindowOpenUserGestureFromUIProcess`. The same commit adds a native IPCTestingAPI layout test that forges a token in a captured navigation message and observes that the policy-delegate output reports **has unconsumed user gesture - no**. It also verifies rejection of a forged `invalidURLString`.
 
-```cpp
-frameSandboxAllowsOpeningExternalCustomProtocols(
-    navigationAction->data().effectiveSandboxFlags,
-    !!navigationAction->data().userGestureTokenIdentifier
-)
-```
+### Follow-up on the apparent Cocoa helper inconsistency
 
-The helper at approximately lines 12572–12578 uses the supplied boolean as `hasUserGesture`. The original token identifier remains present in `NavigationActionData` after the separate `API::UserInitiatedAction` object has been marked consumed. This appears to leave two different notions of gesture validity in the same navigation decision: the policy action's trusted/consumed state and the sandbox helper's raw token-presence state.
+The Cocoa custom-protocol helper still receives a boolean derived from token-identifier presence. That source-level detail alone does not establish an exploitable bypass. The upstream fix marks the associated user-initiated action consumed, and the upstream commit specifically documents and closes the external-navigation trust failure. A separate sandbox-gate issue would require independent evidence that a consumed action nevertheless causes an unauthorized external handoff. No such behavior has been demonstrated here.
 
-### Why this may matter
+### Verification performed
 
-The HTML Standard's external-software handoff algorithm requires a sandboxed non-top-level navigable to be blocked when the custom-protocol sandbox flag applies and either the user-activation sandbox flag applies or transient activation is absent. The current helper appears intended to implement this rule.
+- Confirmed the fix commit is an ancestor of WebKit `main` (checked 2026-12-12).
+- Inspected the upstream native test at `LayoutTests/ipc/decide-policy-for-navigation-action-forged-data.html`.
+- Confirmed the test uses IPCTestingAPI and does not launch an external application.
+- Updated `tests/webkit-sandbox-gesture-review.md` with the corrected conclusion and native test instructions.
+- Updated the draft PR description to remove the unresolved-candidate claim.
 
-If a forged token is marked consumed by the UIProcess but its mere presence still satisfies the helper's `hasUserGesture` parameter, the sandbox check may treat an unverified gesture as sufficient to permit a custom-protocol handoff. This could be a sandbox authorization bypass in the compromised-WebContent threat model.
+### Execution limitation
 
-### What is established
+The research lab is a Playwright harness, not a full WebKit source checkout. We did **not** build WebKit or execute `Tools/Scripts/run-webkit-tests LayoutTests/ipc/decide-policy-for-navigation-action-forged-data.html`. The upstream regression test was inspected, not run by us.
 
-- The upstream security fix explicitly documents the forged-token trust problem.
-- The current navigation path marks unverified user activity consumed when the verification preference is enabled.
-- The later Cocoa sandbox check passes raw token presence as its gesture boolean.
-- The HTML Standard requires actual transient activation for the relevant sandbox exception.
-- The code path is guarded by `#if PLATFORM(COCOA)`.
-
-### What is not established
-
-- No native WebKit build or Cocoa runtime reproduction has been run.
-- No external application launch or sandbox bypass has been demonstrated.
-- The exact effect of the consumed action in downstream external-URL handling has not yet been traced to completion.
-- The preference's default configuration across Safari releases has not been independently established.
-- It is not yet known whether Apple has already tracked this exact interaction internally.
-
-### Next verification
-
-Use WebKit's local UIProcess/IPC testing infrastructure to compare two cases under `VerifyWindowOpenUserGestureFromUIProcess=true`: a genuine UIProcess-authorized gesture and a forged WebContent token that is marked consumed. For a sandbox configuration that requires activation before external-protocol handoff, verify that only the genuine gesture passes the sandbox decision. The test must observe the policy decision without launching an external application.
-
-Do not report this as a confirmed vulnerability until the test demonstrates that the forged, consumed token passes the sandbox gate and the corresponding external-protocol handoff is incorrectly authorized.
+Do not report this historical issue as a new Apple vulnerability. The native test can be run in a supported full WebKit development checkout if independent local execution evidence is needed.
 
 ## Adjacent-path review
 
@@ -200,7 +181,7 @@ Both tests also verify the resulting parent/child relationships and that the des
 ## Findings and bounty assessment
 
 - **New confirmed security vulnerabilities:** 0
-- **New strong candidates under investigation:** 1 (sandbox custom-protocol activation; not reproduced)
+- **New strong candidates under investigation:** 0
 - **Confirmed historical upstream security fixes reviewed:** 6
 - **Apple bounty submission recommended from this audit:** No
 
@@ -208,6 +189,6 @@ The historical issues are already publicly fixed and therefore are not original 
 
 ## Limitations and next research step
 
-This was a focused source audit based on public GitHub source and commit history. One additional Cocoa-only sandbox-activation candidate is now under investigation; it remains unconfirmed pending native UIProcess testing. It did not include a full WebKit build, native sanitizer run, Apple OS device validation, or exhaustive review of all WebCore/JSC callbacks.
+This was a focused source audit based on public GitHub source and commit history. The former Cocoa forged-gesture candidate was traced to an existing upstream fix and native regression test; it is not a new finding. This work did not include a full WebKit build, native sanitizer run, Apple OS device validation, or exhaustive review of all WebCore/JSC callbacks.
 
 The next useful step is to extend native regression coverage around thread-affinity contracts and lifetime transitions in WebCore, then run the tests against a locally built WebKit with ASan/TSan where supported. Any future candidate must be independently reproduced against an affected current build before disclosure.
