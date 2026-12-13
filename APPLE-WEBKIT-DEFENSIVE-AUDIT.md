@@ -22,7 +22,11 @@ The latest recorded lab commit is `9275cebef75608d56c12d6bd75bb46389420b1fa` (20
 - Playwright 1.56.1: test step failed.
 - Playwright 1.65.1: test step passed.
 
-The failed 1.56.1 job was retried during this audit and failed again at the test step; the 1.65.1 job remained passing. The retry therefore confirms that the 1.56.1 failure is reproducible at the workflow level, although the Actions log content was not available through the connected GitHub read interface. A new PR workflow run (#12) is currently running both matrix versions with the added tests. The earlier statement that the latest run was entirely green is not supported by the workflow record currently visible.
+The failed 1.56.1 job was retried and failed again at the test step; 1.65.1 remained passing on that retry. The PR workflow run #12 then produced these results:
+- Playwright 1.65.1: 15/17 passed; both new DOM re-entrancy tests failed because the bundled engine did not throw the expected `NotFoundError` after the pagehide callback moved the saved sibling.
+- Playwright 1.56.1: 14/17 passed; the same two DOM tests failed, and the existing Wasm view-refresh test observed `0xDEADBEEF` instead of the original `0xCAFEBABE` marker after allocator pressure.
+
+These failures are consistent with the Playwright-bundled WebKit builds not containing the corresponding upstream fixes: DOM re-entrancy fix `4c2da00c2a8ef79e46c0fd541b41d1c487a44ba3` and Wasm view-refresh fix `6b357f32c6075bb807f52fd6cf4a68fe0ba38256`. Current upstream source contains the relevant protections. The exact WebKit revisions bundled by these Playwright packages were not established, so this is a version-mismatch assessment rather than proof about current Safari. The PR remains draft and should not be merged as a green regression suite.
 
 ## Confirmed upstream security fixes reviewed
 
@@ -124,7 +128,7 @@ The current `ResizeObserver::isReachableFromOpaqueRoots()` and `InternalObserver
 
 Both tests also verify the resulting parent/child relationships and that the destination container remains usable. They are regression tests for an already-fixed upstream issue, not proof of a new vulnerability.
 
-**Execution status:** Not yet run in this environment. The PR CI result must be checked before treating the tests as passing.
+**Execution status:** Run in PR workflow #12. Both Playwright versions failed both DOM assertions; the tests therefore detect that these bundled engines do not exhibit the fixed upstream behavior. They do not establish that current upstream WebKit or current Safari remains vulnerable.
 
 ## Findings and bounty assessment
 
