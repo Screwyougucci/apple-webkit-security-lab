@@ -1,0 +1,142 @@
+# Apple WebKit Defensive Security Audit
+
+**Audit date:** 2026-12-12 (local date)  
+**Audited upstream:** [WebKit/WebKit](https://github.com/WebKit/WebKit)  
+**Upstream revision observed:** `0696be630083dd5fb2d3af338ea4bb12eff38078`  
+**Research lab revision:** `Screwyougucci/apple-webkit-security-lab` main at `9275cebef75608d56c12d6bd75bb46389420b1fa`  
+**Status:** No new vulnerability confirmed in the reviewed paths.
+
+## Executive result
+
+This review found several genuine, high-impact WebKit memory-safety defects in recent public upstream history. They are **already fixed in the current upstream source inspected here**. They are useful examples of the kinds of root causes worth auditing, but they are not original discoveries and should not be submitted as new Apple bounty reports.
+
+I also reviewed adjacent current code paths for the same failure patterns. In the inspected paths, the relevant validation, ownership, or synchronization protections are present. I did not establish a remaining exploitable defect.
+
+This is a focused source review, not a complete WebKit audit. I did not build the full WebKit tree, run Apple platform builds, or execute ASan/TSan against a native WebKit build. Therefore, this report does not claim that all of WebKit is free of vulnerabilities.
+
+## Repository and CI state
+
+The research lab is a small Playwright regression harness, not a copy of the WebKit source tree. Its tracked coverage includes ArrayBuffer/TypedArray behavior, structured-clone transfer behavior, and WebAssembly memory/buffer lifetime behavior.
+
+The latest recorded lab commit is `9275cebef75608d56c12d6bd75bb46389420b1fa` (2026-11-17). The latest recorded workflow run at that revision was run #11:
+- Playwright 1.56.1: test step failed.
+- Playwright 1.65.1: test step passed.
+
+The failed 1.56.1 job was queued for a retry during this audit. Its retry result is not yet included in this report. The earlier statement that the latest run was entirely green is not supported by the workflow record currently visible.
+
+## Confirmed upstream security fixes reviewed
+
+These are historical, publicly committed fixes—not new vulnerabilities found by this audit.
+
+### 1. WebAudio asynchronous decode borrowed relocatable Wasm backing storage
+
+**Classification:** FIXED upstream  
+**Historical impact:** WebContent use-after-free read  
+**Fix commit:** [31b710a896c2af288dc6dc41538346bc9e282ebd](https://github.com/WebKit/WebKit/commit/31b710a896c2af288dc6dc41538346bc9e282ebd)
+
+The old design pinned an ArrayBuffer against transfer/detachment and passed it to an asynchronous decoder. That did not make WebAssembly-backed storage immovable: growing the Wasm memory could relocate its backing allocation while the decoder thread still held a span into the old storage.
+
+The upstream fix snapshots the input bytes into owned storage and passes a `SharedBuffer` to the decoder. The current `BaseAudioContext.cpp` and `AsyncAudioDecoder.cpp` inspected here use that copied-buffer design.
+
+**Current-source checks:**
+- `Source/WebCore/Modules/webaudio/BaseAudioContext.cpp`
+- `Source/WebCore/Modules/webaudio/AsyncAudioDecoder.cpp`
+- [Fix commit](https://github.com/WebKit/WebKit/commit/31b710a896c2af288dc6dc41538346bc9e282ebd)
+
+### 2. JSC concurrent marker could read a replaced Wasm::Memory object
+
+**Classification:** FIXED upstream  
+**Historical impact:** Concurrent use-after-free in WebContent garbage collection; the reviewed fix describes a crash-oriented impact, not a demonstrated data disclosure or write primitive  
+**Fix commit:** [d4cc811eae0d70c275b513c2c97fa59e43ae9206](https://github.com/WebKit/WebKit/commit/d4cc811eae0d70c275b513c2c97fa59e43ae9206)
+
+A newly allocated `JSWebAssemblyMemory` initially held a placeholder native memory object. A later `adopt()` replaced it while concurrent GC marking could inspect the cell. The old unsynchronized pointer swap allowed a marker to retain a pointer to the placeholder as it was released.
+
+The current source protects both the swap in `adopt()` and the memory-size read in `visitChildrenImpl()` with the cell lock.
+
+**Current-source checks:**
+- `Source/JavaScriptCore/wasm/js/JSWebAssemblyMemory.cpp`
+- `Source/JavaScriptCore/wasm/js/JSWebAssemblyMemory.h`
+- [Fix commit](https://github.com/WebKit/WebKit/commit/d4cc811eae0d70c275b513c2c97fa59e43ae9206)
+
+### 3. DOM before()/after() used a stale sibling after script re-entrancy
+
+**Classification:** FIXED upstream  
+**Historical impact:** DOM sibling-list corruption and a renderer crash path; the public fix does not establish a working sandbox escape  
+**Fix commit:** [4c2da00c2a8ef79e46c0fd541b41d1c487a44ba3](https://github.com/WebKit/WebKit/commit/4c2da00c2a8ef79e46c0fd541b41d1c487a44ba3)
+
+The insertion methods captured a reference sibling, then converted and detached insertion arguments. Detaching an argument could synchronously run pagehide or mutation-event script, which could move the saved sibling to another parent. The old path did not consistently revalidate the sibling before using it as an insertion anchor.
+
+The current `Node::before()` and `Node::after()` pass the computed reference sibling to pre-insertion validation. The lower-level insertion path also performs the parent-membership check outside the script-execution-count conditional. `replaceWith()` checks whether the receiver still has its original parent after conversion.
+
+A new Playwright regression test is included in this branch to exercise the pagehide re-entrancy behavior without attempting memory corruption.
+
+**Current-source checks:**
+- `Source/WebCore/dom/Node.cpp`
+- `Source/WebCore/dom/ContainerNode.cpp`
+- [Fix commit](https://github.com/WebKit/WebKit/commit/4c2da00c2a8ef79e46c0fd541b41d1c487a44ba3)
+
+### 4. Streams self-hosted builtins exposed internal bookkeeping through prototype hooks
+
+**Classification:** FIXED upstream  
+**Historical impact:** Internal-object exposure and attacker-influenced values reaching internal stream slots; the exact native impact depends on downstream type validation  
+**Fix commit:** [d90afc05b2e541c8ea55c2e74e6a71e940c34a6c](https://github.com/WebKit/WebKit/commit/d90afc05b2e541c8ea55c2e74e6a71e940c34a6c)
+
+Self-hosted Streams builtins shared a realm with page-modifiable prototypes. Ordinary object assignment could invoke page-installed setters, and array destructuring could invoke a replaced iterator. The fix uses null-prototype internal dictionaries where ordinary assignments are required and indexed reads instead of hookable iteration for internal result arrays.
+
+A focused scan of the current Streams self-hosted JavaScript files found the patched null-prototype dictionaries and no remaining array destructuring of those internal helper results in the scanned files. Remaining plain object literals inspected were used with private-slot operations or as default input dictionaries; their mere presence is not evidence of an exposure.
+
+**Current-source checks:**
+- `Source/WebCore/Modules/streams/ReadableStreamInternals.js`
+- `Source/WebCore/Modules/streams/TransformStreamInternals.js`
+- `Source/WebCore/Modules/streams/WritableStreamInternals.js`
+- [Fix commit](https://github.com/WebKit/WebKit/commit/d90afc05b2e541c8ea55c2e74e6a71e940c34a6c)
+
+### 5. ResizeObserver concurrent GC callback modified a non-atomic Node refcount
+
+**Classification:** FIXED upstream  
+**Historical impact:** Data race and refcount corruption during parallel GC; crash/UAF risk  
+**Fix commit:** [90afb9b2b2befd6f1c62b175919cf24c4edb1ece](https://github.com/WebKit/WebKit/commit/90afb9b2b2befd6f1c62b175919cf24c4edb1ece)
+
+A GC-thread callback temporarily created strong references to DOM nodes. Node refcounts are not thread-safe, so concurrent helper threads could race the refcount updates. The fix uses non-owning pointer reads in the marking callback and also corrected a sibling callback that had the same thread-safety problem.
+
+The current `ResizeObserver::isReachableFromOpaqueRoots()` and `InternalObserverFromScript::visitAdditionalChildrenInGCThread()` inspected here avoid creating those temporary strong references.
+
+**Current-source checks:**
+- `Source/WebCore/page/ResizeObserver.cpp`
+- `Source/WebCore/dom/InternalObserverFromScript.cpp`
+- [Fix commit](https://github.com/WebKit/WebKit/commit/90afb9b2b2befd6f1c62b175919cf24c4edb1ece)
+
+## Adjacent-path review
+
+| Area | Review performed | Result |
+|---|---|---|
+| WebAudio input lifetime | Checked the current asynchronous handoff and decoder parameter type | Current path copies into owned SharedBuffer storage |
+| Wasm memory/GC lifetime | Checked `adopt()` and `visitChildrenImpl()` synchronization | Both sides use the cell lock |
+| DOM insertion re-entrancy | Checked `before()`, `after()`, `replaceWith()`, `append()`, `prepend()`, and `replaceChildren()` | Revalidation or no stale anchor in the inspected paths |
+| Streams self-hosted JS | Scanned the 10 JavaScript files in the Streams module for plain object creation, destructuring, and hookable iteration patterns | Known dangerous forms addressed; no new exposure established |
+| GC-thread observer callbacks | Checked the two callbacks changed by the ResizeObserver fix | Current code avoids refcount mutation from GC threads |
+
+## New regression coverage added in this branch
+
+`tests/webkit-dom-reentrancy.test.js` checks two standards-visible outcomes:
+- `Node.after()` must throw `NotFoundError` if a synchronous subframe `pagehide` callback reparents its saved reference sibling during argument conversion.
+- `Node.before()` must likewise reject a stale reference after a re-entrant callback moves the preceding sibling.
+
+Both tests also verify the resulting parent/child relationships and that the destination container remains usable. They are regression tests for an already-fixed upstream issue, not proof of a new vulnerability.
+
+**Execution status:** Not yet run in this environment. The PR CI result must be checked before treating the tests as passing.
+
+## Findings and bounty assessment
+
+- **New confirmed security vulnerabilities:** 0
+- **New strong candidates with a demonstrated security boundary failure:** 0
+- **Confirmed historical upstream security fixes reviewed:** 5
+- **Apple bounty submission recommended from this audit:** No
+
+The historical issues are already publicly fixed and therefore are not original findings. The current review did not demonstrate a new confidentiality, integrity, or availability impact in the inspected current-source paths.
+
+## Limitations and next research step
+
+This was a focused source audit based on public GitHub source and commit history. It did not include a full WebKit build, native sanitizer run, Apple OS device validation, or exhaustive review of all WebCore/JSC callbacks.
+
+The next useful step is to extend native regression coverage around thread-affinity contracts and lifetime transitions in WebCore, then run the tests against a locally built WebKit with ASan/TSan where supported. Any future candidate must be independently reproduced against an affected current build before disclosure.
