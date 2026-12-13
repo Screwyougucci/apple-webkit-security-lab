@@ -62,7 +62,23 @@ The current source protects both the swap in `adopt()` and the memory-size read 
 - `Source/JavaScriptCore/wasm/js/JSWebAssemblyMemory.h`
 - [Fix commit](https://github.com/WebKit/WebKit/commit/d4cc811eae0d70c275b513c2c97fa59e43ae9206)
 
-### 3. DOM before()/after() used a stale sibling after script re-entrancy
+### 3. Resizable Wasm buffer growth left cached typed-array pointers stale
+
+**Classification:** FIXED upstream  
+**Historical impact:** Use-after-free after growing a resizable buffer backed by WebAssembly memory  
+**Fix commit:** [6b357f32c6075bb807f52fd6cf4a68fe0ba38256](https://github.com/WebKit/WebKit/commit/6b357f32c6075bb807f52fd6cf4a68fe0ba38256)
+
+The upstream fix explains that the buffer's backing-store pointer and each JavaScript typed-array view's cached data pointer both needed refreshing when a Wasm memory grow relocated the allocation. The fix updates the ArrayBuffer contents pointer and walks incoming references to refresh each live view's vector pointer.
+
+The lab's existing `webkit-wasm-resizable-buffer.test.js` case is based on the same upstream regression scenario. In PR workflow #12, Playwright 1.56.1 observed the allocator marker `0xDEADBEEF` where the test expected `0xCAFEBABE`; Playwright 1.65.1 passed this specific test. Current upstream source contains both pointer-refresh operations. The exact WebKit revision bundled by Playwright 1.56.1 was not established, so this is evidence about that test binary—not evidence that current upstream WebKit or current Safari remains affected.
+
+**Current-source checks:**
+- `Source/JavaScriptCore/runtime/ArrayBuffer.cpp` — refreshes the backing store and live JSArrayBufferView pointers.
+- `Source/JavaScriptCore/runtime/ArrayBuffer.h` — declares the refresh operation.
+- `Source/JavaScriptCore/wasm/js/JSWebAssemblyMemory.cpp` — invokes refresh after successful growth of a resizable non-shared Wasm buffer.
+- [Fix commit](https://github.com/WebKit/WebKit/commit/6b357f32c6075bb807f52fd6cf4a68fe0ba38256)
+
+### 4. DOM before()/after() used a stale sibling after script re-entrancy
 
 **Classification:** FIXED upstream  
 **Historical impact:** DOM sibling-list corruption and a renderer crash path; the public fix does not establish a working sandbox escape  
@@ -79,7 +95,7 @@ A new Playwright regression test is included in this branch to exercise the page
 - `Source/WebCore/dom/ContainerNode.cpp`
 - [Fix commit](https://github.com/WebKit/WebKit/commit/4c2da00c2a8ef79e46c0fd541b41d1c487a44ba3)
 
-### 4. Streams self-hosted builtins exposed internal bookkeeping through prototype hooks
+### 5. Streams self-hosted builtins exposed internal bookkeeping through prototype hooks
 
 **Classification:** FIXED upstream  
 **Historical impact:** Internal-object exposure and attacker-influenced values reaching internal stream slots; the exact native impact depends on downstream type validation  
@@ -95,7 +111,7 @@ A focused scan of the current Streams self-hosted JavaScript files found the pat
 - `Source/WebCore/Modules/streams/WritableStreamInternals.js`
 - [Fix commit](https://github.com/WebKit/WebKit/commit/d90afc05b2e541c8ea55c2e74e6a71e940c34a6c)
 
-### 5. ResizeObserver concurrent GC callback modified a non-atomic Node refcount
+### 6. ResizeObserver concurrent GC callback modified a non-atomic Node refcount
 
 **Classification:** FIXED upstream  
 **Historical impact:** Data race and refcount corruption during parallel GC; crash/UAF risk  
@@ -116,6 +132,7 @@ The current `ResizeObserver::isReachableFromOpaqueRoots()` and `InternalObserver
 |---|---|---|
 | WebAudio input lifetime | Checked the current asynchronous handoff and decoder parameter type | Current path copies into owned SharedBuffer storage |
 | Wasm memory/GC lifetime | Checked `adopt()` and `visitChildrenImpl()` synchronization | Both sides use the cell lock |
+| Wasm resizable-buffer growth | Checked backing-store refresh and typed-array cached-pointer refresh | Current source updates both; Playwright 1.56.1 regression test fails, 1.65.1 passes |
 | DOM insertion re-entrancy | Checked `before()`, `after()`, `replaceWith()`, `append()`, `prepend()`, and `replaceChildren()` | Revalidation or no stale anchor in the inspected paths |
 | Streams self-hosted JS | Scanned the 10 JavaScript files in the Streams module for plain object creation, destructuring, and hookable iteration patterns | Known dangerous forms addressed; no new exposure established |
 | GC-thread observer callbacks | Checked the two callbacks changed by the ResizeObserver fix | Current code avoids refcount mutation from GC threads |
