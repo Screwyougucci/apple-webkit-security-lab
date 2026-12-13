@@ -151,7 +151,7 @@ Both tests also verify the resulting parent/child relationships and that the des
 
 - **New confirmed security vulnerabilities:** 0
 - **New strong candidates with a demonstrated security boundary failure:** 0
-- **Confirmed historical upstream security fixes reviewed:** 5
+- **Confirmed historical upstream security fixes reviewed:** 6
 - **Apple bounty submission recommended from this audit:** No
 
 The historical issues are already publicly fixed and therefore are not original findings. The current review did not demonstrate a new confidentiality, integrity, or availability impact in the inspected current-source paths.
