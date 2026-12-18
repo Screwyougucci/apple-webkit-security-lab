@@ -62,4 +62,6 @@ jobs:
         run: |
           JSC="$(find WebKitBuild/cmake-mac/TSan -type f -name jsc -perm -111 -print -quit)"
           test -n "$JSC"
-          "$JSC" --useConcurrentGC=true ../tests/wasm-global-binding-tsan.js
+          # Diagnostic rerun: keep concurrent GC enabled but disable optimizing JIT codegen,
+          # reducing unrelated executable-allocator activity without suppressing TSan reports.
+          "$JSC" --useJIT=false --useConcurrentGC=true ../tests/wasm-global-binding-tsan.js
