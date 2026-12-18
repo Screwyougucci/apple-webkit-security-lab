@@ -26,8 +26,8 @@ for (let round = 0; round < 2000; ++round) {
             churn.push(new ArrayBuffer(64 * 1024));
         churn = null;
     }
-    if (typeof gc === 'function' && (round & 31) === 0)
-        gc();
+    // Do not call gc() explicitly: allocation churn should trigger collection
+    // naturally, without forcing the synchronous mutator-thread GC path.
 }
 
 for (const entry of retained) {
