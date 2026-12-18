@@ -35,7 +35,7 @@ jobs:
         run: npm test
   jsc-tsan:
     name: JavaScriptCore ThreadSanitizer
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 180
     steps:
       - name: Check out research harness
@@ -47,6 +47,8 @@ jobs:
           ref: main
           path: webkit-src
           fetch-depth: 1
+      - name: Record compiler version
+        run: clang++ --version
       - name: Configure ThreadSanitizer build
         working-directory: webkit-src
         run: cmake --preset mac-tsan
