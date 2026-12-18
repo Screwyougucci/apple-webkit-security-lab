@@ -20,6 +20,16 @@ test('Wasm resizable-memory contents survive growth with isolated allocation-pre
         return { unsupported: true };
 
       function runCase(mode) {
+        // Match the original regression's pre-growth WebAssembly.Memory pressure.
+        const pressureMemories = [];
+        for (let i = 0; i < 500; i++) {
+          try {
+            pressureMemories.push(new WebAssembly.Memory({ initial: 1, maximum: 100 }));
+          } catch {
+            break;
+          }
+        }
+
         const memory = new WebAssembly.Memory({ initial: 1, maximum: 4 });
         const buffer = memory.toResizableBuffer();
         const before = new Uint32Array(buffer);
@@ -39,6 +49,7 @@ test('Wasm resizable-memory contents survive growth with isolated allocation-pre
         const after = new Uint32Array(buffer);
         return {
           mode,
+          pressureMemoryCount: pressureMemories.length,
           byteLength: buffer.byteLength,
           memoryByteLength: memory.buffer.byteLength,
           firstWord: after[0],
