@@ -17,7 +17,7 @@ function uleb(value) {
     return bytes;
 }
 function wasmString(value) {
-    const bytes = Array.from(Buffer.from(value, 'utf8'));
+    const bytes = Array.from(value, character => character.charCodeAt(0));
     return [...uleb(bytes.length), ...bytes];
 }
 function section(id, payload) {
