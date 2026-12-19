@@ -1,14 +1,7 @@
 /**
- * Source-level regression guard for WebKit's WebTransport ClientOrigin IPC boundary.
- *
- * Run from this repository:
- *   PowerShell:
- *     $env:WEBKIT_SOURCE_DIR = "C:\path\to\WebKit"
- *     npm test
- *
- * This is deliberately a source-level guard, NOT a runtime exploit PoC.
- * It should fail against the audited vulnerable source until the NetworkProcess
- * validates the IPC-supplied ClientOrigin before using it.
+ * Source-level regression guard for WebKit's WebTransport IPC trust boundary.
+ * Run with WEBKIT_SOURCE_DIR set to a WebKit checkout, then npm test.
+ * This is not a runtime exploit PoC.
  */
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
@@ -24,9 +17,9 @@ function source(relativePath) {
 
 function functionBody(text, signature) {
   const start = text.indexOf(signature);
-  assert.notEqual(start, -1, \`Could not find function: \${signature}\`);
+  assert.notEqual(start, -1, "Could not find function: " + signature);
   const open = text.indexOf("{", start);
-  assert.notEqual(open, -1, \`Could not find function body: \${signature}\`);
+  assert.notEqual(open, -1, "Could not find function body: " + signature);
 
   let depth = 0;
   for (let i = open; i < text.length; i++) {
@@ -34,7 +27,7 @@ function functionBody(text, signature) {
     if (text[i] === "}" && --depth === 0)
       return text.slice(open + 1, i);
   }
-  assert.fail(\`Unbalanced function body: \${signature}\`);
+  assert.fail("Unbalanced function body: " + signature);
 }
 
 test("WebTransport IPC validates ClientOrigin before extraction/use", { skip: !root }, () => {
@@ -44,9 +37,6 @@ test("WebTransport IPC validates ClientOrigin before extraction/use", { skip: !r
     "void NetworkConnectionToWebProcess::initializeWebTransportSession("
   );
 
-  // Require receiver-side validation to authenticate the claimed client
-  // domain against the sending process and the top origin against its
-  // allowed first-party set. A bare NeedsReview extraction is insufficient.
   assert.match(
     body,
     /EXTRACT_WITH_MESSAGE_CHECK\s*\(\s*\w+\s*,\s*untrustedClientOrigin\s*,\s*(?:ProcessHostsDomain|ProcessHostsWebTransportClientOrigin)\b/,
@@ -59,11 +49,21 @@ test("WebTransport IPC validates ClientOrigin before extraction/use", { skip: !r
   );
 });
 
-test("WebTransport handshake Origin is treated as a security-sensitive sink", { skip: !root }, () => {
-  const file = source("Source/WebKit/NetworkProcess/webtransport/cocoa/NetworkTransportSessionCocoa.mm");
+test("WebTransport IPC authorizes pageID before forwarding it", { skip: !root }, () => {
+  const file = source("Source/WebKit/NetworkProcess/NetworkConnectionToWebProcess.cpp");
+  const body = functionBody(
+    file,
+    "void NetworkConnectionToWebProcess::initializeWebTransportSession("
+  );
+  assert.match(
+    body,
+    /allowsWebPageProxyIdentifier\s*\(\s*m_webProcessIdentifier\s*,\s*pageID\s*\)/,
+    "WebTransport pageID must be checked against the sending process allow-list"
+  );
+});
 
-  // This documents why the IPC argument must be authenticated: it supplies
-  // the Origin request header sent by the privileged NetworkProcess.
+test("WebTransport handshake Origin comes from the IPC ClientOrigin", { skip: !root }, () => {
+  const file = source("Source/WebKit/NetworkProcess/webtransport/cocoa/NetworkTransportSessionCocoa.mm");
   assert.match(
     file,
     /nw_webtransport_options_add_connect_request_header\)\(options,\s*"origin",\s*makeUTF8CString\(clientOrigin\)/
