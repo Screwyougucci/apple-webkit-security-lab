@@ -10,8 +10,8 @@ This is a post-renderer-compromise trust-boundary hypothesis. It is not a websit
 
 Audited files on WebKit `main`:
 
-1. `Source/WebKit/NetworkProcess/NetworkConnectionToWebProcess.messages.in` declares the WebContent-to-NetworkProcess argument as `IPC::Untrusted<WebCore::ClientOrigin>`.
-2. `NetworkConnectionToWebProcess::initializeWebTransportSession` in `NetworkConnectionToWebProcess.cpp` immediately extracts it with `unsafeExtractWithoutValidation(IPC::UnvalidatedReason::NeedsReview)`.
+1. `NetworkConnectionToWebProcess.messages.in` declares the WebContent-to-NetworkProcess argument as `IPC::Untrusted<WebCore::ClientOrigin>`.
+2. `NetworkConnectionToWebProcess::initializeWebTransportSession` immediately extracts it with `unsafeExtractWithoutValidation(IPC::UnvalidatedReason::NeedsReview)`.
 3. The handler checks URL validity, port policy, disallowed IPs, duplicate session IDs, feature enablement, and additional-header validity. It does not call `ProcessHostsDomain` or another ClientOrigin validator before passing the value into `NetworkTransportSession::create`.
 4. On Cocoa, `NetworkTransportSessionCocoa.mm` converts `clientOrigin.clientOrigin` to a string and installs it as the WebTransport CONNECT request's `Origin` header.
 5. `NetworkValidationProcedures.h` defines `ProcessHostsDomain::checkUntrusted(ClientOrigin)`. That procedure checks the client domain against domains hosted by the sending process and checks the top origin through `ProcessMayClaimFirstPartyForCookies`. It is not called by the audited WebTransport handler.
@@ -30,13 +30,27 @@ This proves the dataflow and the missing receiver-side check in the inspected so
 
 **Important:** “No explicit check in this handler” is not equivalent to “the runtime accepts the forged value.” This matrix intentionally does not mark any forged case as passed.
 
-## Why the runtime test needs a macOS WebKit build
+## Additional page-identifier trust gap
+
+A separate source-level concern surfaced while comparing WebTransport with WebSocket:
+
+- `createSocketChannel` calls `NetworkProcess::allowsWebPageProxyIdentifier(m_webProcessIdentifier, webPageProxyID)` before creating a socket channel.
+- `initializeWebTransportSession` accepts a mandatory `pageID` and passes it into `NetworkTransportSession::create`, but does not make the corresponding allow-list check.
+- On Cocoa, the WebTransport server-trust callback passes that page ID to `AuthenticationManager::didReceiveAuthenticationChallenge`.
+- `NetworkProcessProxy::didReceiveAuthenticationChallenge` first resolves `WebProcessProxy::webPage(pageID)`. That helper looks up the ID in a global page map; it does not establish that the page belongs to the originating WebContent process.
+- If the ID does not resolve, the UI process can fall back to `WebPageProxy::forMostVisibleWebPageIfAny(sessionID, topOrigin, ...)`, which selects a page by matching its current URL origin.
+
+This suggests a distinct **authentication-challenge misattribution / UI prompt routing** hypothesis: a compromised WebContent process may be able to supply a foreign page identifier or forged top origin so a WebTransport server-trust challenge is presented through another page's navigation client. The fallback route is especially relevant because it uses the same IPC-supplied top origin. However, no prompt has been induced in a runtime test, and the exact UI/security impact is unknown. Treat this as a separate, unconfirmed lead—not as proof of credential theft or account takeover.
+
+The regression guard now also checks that WebTransport page IDs are authorized before forwarding. It will fail against the audited handler until the check is present.
+
+## Why runtime testing needs a macOS WebKit build
 
 The inspected handshake implementation uses Apple's Network.framework WebTransport APIs in `NetworkTransportSessionCocoa.mm`. A browser-level test using stock Playwright WebKit cannot forge this private WebContent-to-NetworkProcess IPC argument. A proper end-to-end test needs:
 - a WebKit build with the Cocoa WebTransport backend enabled;
-- a controlled local HTTPS/HTTP3 WebTransport endpoint with a request logger;
-- a test-only IPC sender or TestWebKitAPI hook able to invoke the NetworkProcess handler with a deliberately mismatched `ClientOrigin`;
-- instrumentation to record whether the IPC is rejected/connection terminated and whether the local server receives a CONNECT request.
+- a controlled local HTTPS/HTTP3 WebTransport endpoint with a request logger and a test certificate configuration;
+- a test-only IPC sender or TestWebKitAPI hook able to invoke the NetworkProcess handler with deliberately mismatched `ClientOrigin` and page ID values;
+- instrumentation to record IPC validation, session creation, CONNECT headers, and authentication-challenge routing.
 
 The user's available Windows machine cannot run the Cocoa Network.framework path. The GitHub source-level test can check code structure, but cannot establish runtime behavior. A macOS runner with a built WebKit tree is required.
 
@@ -44,26 +58,27 @@ The user's available Windows machine cannot run the Cocoa Network.framework path
 
 Use only synthetic local test origins (e.g. `site-a.test` and `site-b.test`) routed to a local test server. Do not send forged headers to real third-party services.
 
-| Case | Sender process authority | IPC ClientOrigin | Required observation |
+| Case | Sender process authority | IPC values | Required observation |
 |---|---|---|---|
-| Positive control | site-a.test | top=site-a.test, client=site-a.test | Handshake may proceed; server records Origin site-a.test |
+| Positive control | site-a.test | top=site-a.test, client=site-a.test, pageID=own page | Handshake may proceed; server records Origin site-a.test; TLS challenge goes to own page |
 | Client-origin mismatch | site-a.test only | top=site-a.test, client=site-b.test | Receiver rejects before session creation; no server handshake |
 | Top-origin mismatch | site-a.test only | top=site-b.test, client=site-a.test | Receiver rejects unless site-b.test is in the sender's allowed first-party set |
-| Legitimate allowed cross-site context | sender legitimately authorized for both relevant sites | top=site-b.test, client=site-a.test | Must not be falsely rejected; verify expected process/site-isolation policy |
+| Foreign page ID | site-a.test only | valid origins for site-a.test, pageID belongs to site-b.test | Receiver rejects; no server-trust prompt is routed to site-b page |
+| Unknown page ID plus forged top origin | site-a.test only | top=site-b.test, client=site-a.test, unknown pageID | Receiver rejects; no fallback prompt is routed to a visible site-b page |
+| Legitimate allowed cross-site context | sender legitimately authorized for both relevant sites | top=site-b.test, client=site-a.test, own pageID | Must not be falsely rejected; verify expected process/site-isolation policy |
 | Opaque origin | sender's legitimate opaque context | opaque top/client as produced by WebCore | Must follow WebKit's intended opaque-origin policy; never infer from a string-only mock |
 
 Record for every case:
 - sender process identifier and its registered/hosted domains;
-- top and client origins in the IPC payload;
+- top and client origins and page ID in the IPC payload;
 - validation outcome and IPC connection disposition;
 - whether NetworkTransportSession was created;
-- whether the local server received a CONNECT request;
-- exact Origin header observed;
+- whether the local server received a CONNECT request and its exact Origin header;
 - whether server-trust/authentication callbacks were associated with the correct page.
 
 ## Existing repository test
 
-`tests/webtransport-origin-ipc-guard.test.js` is a **source-level regression guard**, not the native behavior test. It expects a future fix to validate the IPC value and rejects the current `NeedsReview` extraction. It has not been executed against a local WebKit checkout in this session.
+`tests/webtransport-origin-ipc-guard.test.js` is a **source-level regression guard**, not the native behavior test. It expects future fixes to validate the IPC ClientOrigin and authorize pageID. It has not been executed against a local WebKit checkout in this session.
 
 Run from PowerShell after obtaining a WebKit checkout:
 
@@ -74,12 +89,12 @@ npm test
 
 ## Novelty / prior-art correction
 
-The exact `NeedsReview` network-process origin audit map is already publicly documented in WebKit Weekly's November 2026 analysis. That article explicitly says the refactor was intended to make no behavior change, that validation procedures such as `ProcessHostsDomain` were added but not yet wired in, and that the markers identify trust-boundary review targets. Therefore this specific observation is **not a novel discovery by itself**. A distinct, reproducible impact could still be reportable, but it must be demonstrated and screened against WebKit Bugzilla, commits, advisories, and private/embargoed reports before submission.
+The exact `NeedsReview` network-process origin audit map is already publicly documented in WebKit Weekly's November 2026 analysis. That article explicitly says the refactor was intended to make no behavior change, that validation procedures such as `ProcessHostsDomain` were added but not yet wired in, and that the markers identify trust-boundary review targets. Therefore the ClientOrigin observation is **not a novel discovery by itself**. A distinct, reproducible impact could still be reportable, but it must be demonstrated and screened against WebKit Bugzilla, commits, advisories, and private/embargoed reports before submission.
 
 A public cross-browser WebTransport Origin-forgery issue is also a technical analogue, which further weakens any claim that the general bug class is new.
 
 ## Next source-audit checks
 
-1. Determine whether a follow-up WebKit commit has wired a validator into this handler since the reviewed revision. Re-check the exact current `main` file before any report.
-2. Inspect the UI-process/WebProcess page authorization for the mandatory `pageID` passed to WebTransport and compare it with `createSocketChannel`'s explicit `allowsWebPageProxyIdentifier` check. Keep this as a separate hypothesis until its downstream use and authority checks are fully traced.
+1. Re-check the exact current `main` handler before any report to see whether follow-up commits have wired in validation.
+2. Verify whether `pageID` is authorized by any invariant outside the handler; the source path inspected so far shows no such check before its use in authentication-challenge routing.
 3. Review other NetworkProcess `NeedsReview` ClientOrigin handlers, prioritizing ones that affect cross-origin storage, cache, service workers, or credentials. Do not reuse this WebTransport lead as if it were a new independent finding.
