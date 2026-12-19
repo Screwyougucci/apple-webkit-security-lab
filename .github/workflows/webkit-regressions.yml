@@ -33,3 +33,77 @@ jobs:
         run: npx playwright install --with-deps webkit
       - name: Run regression suite
         run: npm test
+
+  jsc-tsan:
+    name: JavaScriptCore ThreadSanitizer
+    runs-on: macos-26
+    timeout-minutes: 180
+    steps:
+      - name: Check out research harness
+        uses: actions/checkout@v4
+      - name: Check out pinned WebKit revision
+        uses: actions/checkout@v4
+        with:
+          repository: WebKit/WebKit
+          ref: 1b042769973ade88f008076849ed2b18875740ba
+          path: webkit-src
+          fetch-depth: 1
+      - name: Record exact source and compiler identity
+        working-directory: webkit-src
+        run: |
+          echo "WEBKIT_SHA=$(git rev-parse HEAD)"
+          git show -s --format="WEBKIT_COMMIT=%H%nWEBKIT_SUBJECT=%s%nWEBKIT_DATE=%cI" HEAD
+          clang++ --version
+      - name: Configure ThreadSanitizer build
+        working-directory: webkit-src
+        run: cmake --preset mac-tsan
+      - name: Build JavaScriptCore shell
+        working-directory: webkit-src
+        run: cmake --build --preset mac-tsan --target jsc --parallel 3
+      - name: Run separated TSan comparison cases
+        working-directory: webkit-src
+        env:
+          TSAN_OPTIONS: suppressions=Tools/Scripts/tsan_suppressions.txt:halt_on_error=0:exitcode=0
+        run: |
+          set -euo pipefail
+          mkdir -p ../tsan-results
+          JSC="$(find WebKitBuild/cmake-mac/TSan -type f -name jsc -perm -111 -print -quit)"
+          test -n "$JSC"
+          {
+            echo "WEBKIT_SHA=$(git rev-parse HEAD)"
+            git show -s --format="WEBKIT_COMMIT=%H%nWEBKIT_SUBJECT=%s%nWEBKIT_DATE=%cI" HEAD
+            echo "JSC_BINARY=$JSC"
+          } > ../tsan-results/source.txt
+
+          failures=0
+          run_case() {
+            case_name="$1"
+            script_name="$2"
+            echo "===== CASE: $case_name ($script_name) ====="
+            set +e
+            "$JSC" --useJIT=false --useConcurrentGC=true "../tests/$script_name" > "../tsan-results/$case_name.log" 2>&1
+            case_status=$?
+            set -e
+            cat "../tsan-results/$case_name.log"
+            echo "CASE_EXIT_STATUS=$case_status"
+            if [ "$case_status" -ne 0 ]; then
+              failures=1
+            fi
+          }
+
+          run_case allocation_only tsan-allocation-baseline.js
+          run_case no_import_wasm tsan-wasm-no-import-baseline.js
+          run_case immutable_import wasm-tsan-immutable-global-baseline.js
+          run_case mutable_import wasm-global-binding-tsan.js
+          run_case mutable_import_high_pressure tsan-wasm-mutable-global-high-pressure.js
+          run_case global_import_during_link tsan-wasm-global-linking-allocation.js
+          run_case function_import_during_link tsan-wasm-function-linking-allocation.js
+          exit "$failures"
+      - name: Upload raw TSan evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: jsc-tsan-evidence
+          path: tsan-results/
+          if-no-files-found: error
+          retention-days: 14
