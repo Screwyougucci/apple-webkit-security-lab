@@ -1,73 +1,85 @@
-# WebTransport ClientOrigin IPC validation — controlled regression plan
+# WebTransport ClientOrigin IPC validation — behavior matrix and evidence
 
-## Status
+## Current verdict (2026-12-19)
 
-- **Lead:** plausible, source-confirmed trust-boundary gap.
-- **Exploitability:** not yet demonstrated.
-- **Severity:** unassigned; do not call this high/critical or bounty-eligible yet.
-- **Test status:** source-level guard added; native WebKit IPC regression test has not been run.
-- **No external targets:** all runtime validation must use a local, controlled WebTransport endpoint and a WebKit test build.
+**Status: source-confirmed validation gap; runtime exploitability not established.**
 
-## Exact source path
+This is a post-renderer-compromise trust-boundary hypothesis. It is not a website-only exploit and must not be described as account takeover, RCE, high severity, or bounty-eligible on current evidence.
 
-1. `Source/WebKit/NetworkProcess/NetworkConnectionToWebProcess.messages.in` declares:
+## What the current source actually does
 
-   `InitializeWebTransportSession(..., IPC::Untrusted<WebCore::ClientOrigin> clientOrigin)`
+Audited files on WebKit `main`:
 
-2. `Source/WebKit/NetworkProcess/NetworkConnectionToWebProcess.cpp` receives that value in `NetworkConnectionToWebProcess::initializeWebTransportSession`, then calls:
+1. `Source/WebKit/NetworkProcess/NetworkConnectionToWebProcess.messages.in` declares the WebContent-to-NetworkProcess argument as `IPC::Untrusted<WebCore::ClientOrigin>`.
+2. `NetworkConnectionToWebProcess::initializeWebTransportSession` in `NetworkConnectionToWebProcess.cpp` immediately extracts it with `unsafeExtractWithoutValidation(IPC::UnvalidatedReason::NeedsReview)`.
+3. The handler checks URL validity, port policy, disallowed IPs, duplicate session IDs, feature enablement, and additional-header validity. It does not call `ProcessHostsDomain` or another ClientOrigin validator before passing the value into `NetworkTransportSession::create`.
+4. On Cocoa, `NetworkTransportSessionCocoa.mm` converts `clientOrigin.clientOrigin` to a string and installs it as the WebTransport CONNECT request's `Origin` header.
+5. `NetworkValidationProcedures.h` defines `ProcessHostsDomain::checkUntrusted(ClientOrigin)`. That procedure checks the client domain against domains hosted by the sending process and checks the top origin through `ProcessMayClaimFirstPartyForCookies`. It is not called by the audited WebTransport handler.
 
-   `unsafeExtractWithoutValidation(IPC::UnvalidatedReason::NeedsReview)`
+This proves the dataflow and the missing receiver-side check in the inspected source. It does **not** prove a malicious renderer can cause a live server to receive a forged header, nor does it establish the practical impact.
 
-   The handler validates URL/port/IP restrictions and additional headers, but the audited function body does not validate the claimed `ClientOrigin` against the sending process before passing it to `NetworkTransportSession::create`.
+## Behavior matrix — observed versus not yet observed
 
-3. `Source/WebKit/NetworkProcess/webtransport/cocoa/NetworkTransportSessionCocoa.mm` constructs the WebTransport CONNECT request's `Origin` header from `clientOrigin.clientOrigin.toString()` via `nw_webtransport_options_add_connect_request_header`.
+| Case | Source-level finding | Runtime result |
+|---|---|---|
+| Authorized client origin | No explicit ClientOrigin validator in this handler; value reaches session creation | Not run |
+| Forged client origin (site A process claims site B) | No explicit check against process-hosted domains before session creation; Cocoa uses client origin for CONNECT Origin | Not run; server receipt unproven |
+| Forged top origin | No explicit ClientOrigin validator here; top origin is carried into session and later used in server-trust authentication challenge association | Not run; impact unproven |
+| Legitimate cross-site frame | No explicit validation here; process/site-isolation rules may affect legitimate cases | Not run |
+| Opaque origin | The validator implementation treats an empty registrable domain as non-comparable; WebTransport behavior for opaque origins not tested | Not run |
 
-4. `Source/WebKit/NetworkProcess/NetworkValidationProcedures.h` already contains `ProcessHostsDomain`, including a `checkUntrusted(const WebCore::ClientOrigin&)` overload. It checks that the client domain is hosted by the sending WebContent process and that the top origin is allowed as a first party. It also contains a WebSocket-specific client-origin validator. The WebTransport handler does not currently use either validator.
+**Important:** “No explicit check in this handler” is not equivalent to “the runtime accepts the forged value.” This matrix intentionally does not mark any forged case as passed.
 
-## Threat model and hypothesis
+## Why the runtime test needs a macOS WebKit build
 
-This requires a compromised WebContent process capable of sending forged IPC; ordinary JavaScript cannot directly supply this IPC argument. If the NetworkProcess accepts a forged `ClientOrigin`, the privileged network stack may emit a WebTransport handshake with an attacker-chosen `Origin` value. A server that relies on the Origin header as its browser-origin authorization boundary could then misidentify the requesting site.
+The inspected handshake implementation uses Apple's Network.framework WebTransport APIs in `NetworkTransportSessionCocoa.mm`. A browser-level test using stock Playwright WebKit cannot forge this private WebContent-to-NetworkProcess IPC argument. A proper end-to-end test needs:
+- a WebKit build with the Cocoa WebTransport backend enabled;
+- a controlled local HTTPS/HTTP3 WebTransport endpoint with a request logger;
+- a test-only IPC sender or TestWebKitAPI hook able to invoke the NetworkProcess handler with a deliberately mismatched `ClientOrigin`;
+- instrumentation to record whether the IPC is rejected/connection terminated and whether the local server receives a CONNECT request.
 
-This is a potential post-renderer-compromise isolation failure, not a standalone website-to-browser exploit. The actual impact depends on server behavior and whether the connection and response are usable under the relevant WebKit policy.
+The user's available Windows machine cannot run the Cocoa Network.framework path. The GitHub source-level test can check code structure, but cannot establish runtime behavior. A macOS runner with a built WebKit tree is required.
 
-## Controlled runtime regression matrix
+## Controlled test matrix for a macOS harness
 
-Use only a local WebTransport server with a request logger and two synthetic origins, for example `https://site-a.test` and `https://site-b.test`. Do not use real accounts or third-party endpoints.
+Use only synthetic local test origins (e.g. `site-a.test` and `site-b.test`) routed to a local test server. Do not send forged headers to real third-party services.
 
-| Case | IPC sender's authorized site | Claimed ClientOrigin | Expected after fix |
+| Case | Sender process authority | IPC ClientOrigin | Required observation |
 |---|---|---|---|
-| Positive control | site-a.test | site-a.test | Session may proceed; server sees Origin: site-a.test |
-| Forged client origin | site-a.test | site-b.test | IPC rejected/renderer terminated; server receives no handshake |
-| Forged top origin | site-a.test | topOrigin=site-b.test, clientOrigin=site-a.test | IPC rejected unless site-b.test is in the sender's allowed first-party set |
-| Legitimate cross-site frame | site-a.test process hosting site-a.test frame under allowed site-b.test top frame | topOrigin=site-b.test, clientOrigin=site-a.test | Session may proceed only if both process-hosting and first-party checks pass |
-| Opaque origin | controlled opaque origin | opaque origin | Follow WebKit's documented opaque-origin policy; no accidental acceptance of a non-opaque forged site |
+| Positive control | site-a.test | top=site-a.test, client=site-a.test | Handshake may proceed; server records Origin site-a.test |
+| Client-origin mismatch | site-a.test only | top=site-a.test, client=site-b.test | Receiver rejects before session creation; no server handshake |
+| Top-origin mismatch | site-a.test only | top=site-b.test, client=site-a.test | Receiver rejects unless site-b.test is in the sender's allowed first-party set |
+| Legitimate allowed cross-site context | sender legitimately authorized for both relevant sites | top=site-b.test, client=site-a.test | Must not be falsely rejected; verify expected process/site-isolation policy |
+| Opaque origin | sender's legitimate opaque context | opaque top/client as produced by WebCore | Must follow WebKit's intended opaque-origin policy; never infer from a string-only mock |
 
-For each case record:
-- the IPC validation result (accepted/rejected and whether the sender is terminated);
+Record for every case:
+- sender process identifier and its registered/hosted domains;
+- top and client origins in the IPC payload;
+- validation outcome and IPC connection disposition;
+- whether NetworkTransportSession was created;
 - whether the local server received a CONNECT request;
-- the exact Origin header observed by the local server;
-- whether a session/response was returned to the WebContent process.
+- exact Origin header observed;
+- whether server-trust/authentication callbacks were associated with the correct page.
 
-The security assertion is not merely that the server rejects the request. The NetworkProcess must reject a sender claiming a site it is not authorized to host, before creating the network session.
+## Existing repository test
 
-## Regression artifacts in this repository
+`tests/webtransport-origin-ipc-guard.test.js` is a **source-level regression guard**, not the native behavior test. It expects a future fix to validate the IPC value and rejects the current `NeedsReview` extraction. It has not been executed against a local WebKit checkout in this session.
 
-- `tests/webtransport-origin-ipc-guard.test.js` is a **source-level guard**. It is expected to fail against the currently audited source because the handler uses `NeedsReview` rather than a ClientOrigin validation procedure. After a proper fix, it should pass.
-- Run it on a local WebKit checkout from PowerShell:
+Run from PowerShell after obtaining a WebKit checkout:
 
-  ```powershell
-  $env:WEBKIT_SOURCE_DIR = "C:\\path\\to\\WebKit"
-  npm test
-  ```
+```powershell
+$env:WEBKIT_SOURCE_DIR = "C:\\path\\to\\WebKit"
+npm test
+```
 
-This static test is not a substitute for the runtime matrix above. A native TestWebKitAPI/NetworkProcess IPC test is still needed to prove the behavior end-to-end.
+## Novelty / prior-art correction
 
-## Novelty screening
+The exact `NeedsReview` network-process origin audit map is already publicly documented in WebKit Weekly's November 2026 analysis. That article explicitly says the refactor was intended to make no behavior change, that validation procedures such as `ProcessHostsDomain` were added but not yet wired in, and that the markers identify trust-boundary review targets. Therefore this specific observation is **not a novel discovery by itself**. A distinct, reproducible impact could still be reportable, but it must be demonstrated and screened against WebKit Bugzilla, commits, advisories, and private/embargoed reports before submission.
 
-The public WebKit searches performed for this audit did not surface a matching WebKit bug or patch specifically fixing WebTransport's `ClientOrigin` validation path. That is not proof that no private, embargoed, or otherwise undiscoverable report exists.
+A public cross-browser WebTransport Origin-forgery issue is also a technical analogue, which further weakens any claim that the general bug class is new.
 
-There is a closely analogous public Mozilla report, Bugzilla 2031769, describing a compromised renderer forging WebTransport's Origin header through an IPC-supplied principal. That is a cross-browser analogue, not evidence that WebKit has already reported or fixed this exact path. It does mean the general bug class is known and should not be described as a new class of vulnerability.
+## Next source-audit checks
 
-## Fix direction to evaluate (not applied)
-
-Use an appropriate receiver-side validator before extraction, likely `ProcessHostsDomain` or a dedicated WebTransport ClientOrigin validator, with the process-hosting check for `clientOrigin` and the first-party allowlist check for `topOrigin`. Confirm legitimate worker and cross-site-frame cases before choosing the exact validator. Also separately review whether the supplied `pageID` needs an `allowsWebPageProxyIdentifier` check; that is not included in this finding's current impact claim.
+1. Determine whether a follow-up WebKit commit has wired a validator into this handler since the reviewed revision. Re-check the exact current `main` file before any report.
+2. Inspect the UI-process/WebProcess page authorization for the mandatory `pageID` passed to WebTransport and compare it with `createSocketChannel`'s explicit `allowsWebPageProxyIdentifier` check. Keep this as a separate hypothesis until its downstream use and authority checks are fully traced.
+3. Review other NetworkProcess `NeedsReview` ClientOrigin handlers, prioritizing ones that affect cross-origin storage, cache, service workers, or credentials. Do not reuse this WebTransport lead as if it were a new independent finding.
