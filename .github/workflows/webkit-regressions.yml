@@ -96,6 +96,8 @@ jobs:
           run_case immutable_import wasm-tsan-immutable-global-baseline.js
           run_case mutable_import wasm-global-binding-tsan.js
           run_case mutable_import_high_pressure tsan-wasm-mutable-global-high-pressure.js
+          run_case global_import_during_link tsan-wasm-global-linking-allocation.js
+          run_case function_import_during_link tsan-wasm-function-linking-allocation.js
           exit "$failures"
       - name: Upload raw TSan evidence
         if: always()
