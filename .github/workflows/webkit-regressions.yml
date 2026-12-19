@@ -63,6 +63,14 @@ jobs:
           JSC="$(find WebKitBuild/cmake-mac/TSan -type f -name jsc -perm -111 -print -quit)"
           test -n "$JSC"
           "$JSC" --useJIT=false --useConcurrentGC=true ../tests/tsan-allocation-baseline.js
+      - name: Run no-import Wasm baseline under ThreadSanitizer
+        working-directory: webkit-src
+        env:
+          TSAN_OPTIONS: suppressions=Tools/Scripts/tsan_suppressions.txt:halt_on_error=0:exitcode=0
+        run: |
+          JSC="$(find WebKitBuild/cmake-mac/TSan -type f -name jsc -perm -111 -print -quit)"
+          test -n "$JSC"
+          "$JSC" --useJIT=false --useConcurrentGC=true ../tests/tsan-wasm-no-import-baseline.js
       - name: Run imported-global stress under ThreadSanitizer
         working-directory: webkit-src
         env:
