@@ -1,0 +1,43 @@
+name: WebTransport source regression guard
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - audit/webtransport-origin-ipc-guard
+    paths:
+      - "tests/webtransport-origin-ipc-guard.test.js"
+      - ".github/workflows/webtransport-source-guard.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  source-guard:
+    # macOS is selected so this can later host Cocoa-specific tests.
+    # This job currently performs source inspection only; it does not build WebKit.
+    runs-on: macos-14
+    timeout-minutes: 15
+    steps:
+      - name: Check out the research harness
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Fetch only the WebKit source files under review
+        shell: bash
+        run: |
+          git clone --filter=blob:none --no-checkout --depth 1 https://github.com/WebKit/WebKit.git "$RUNNER_TEMP/WebKit"
+          git -C "$RUNNER_TEMP/WebKit" sparse-checkout init --no-cone
+          git -C "$RUNNER_TEMP/WebKit" sparse-checkout set \
+            Source/WebKit/NetworkProcess/NetworkConnectionToWebProcess.cpp \
+            Source/WebKit/NetworkProcess/webtransport/cocoa/NetworkTransportSessionCocoa.mm
+          git -C "$RUNNER_TEMP/WebKit" checkout
+
+      - name: Run source-level regression guards
+        env:
+          WEBKIT_SOURCE_DIR: ${{ runner.temp }}/WebKit
+        run: node --test tests/webtransport-origin-ipc-guard.test.js
