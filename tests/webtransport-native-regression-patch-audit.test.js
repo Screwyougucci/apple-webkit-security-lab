@@ -82,6 +82,7 @@ test("native regression fixture avoids TCP-only HTTPS proxies and matches the at
   assert.ok(patch.includes("HTTPServer::Protocol::Https)"));
   assert.ok(patch.includes("WKWebsiteDataStore nonPersistentDataStore"));
   assert.equal(patch.includes("httpsProxyConfiguration"), false);
+  assert.ok(patch.includes("https://127.0.0.1:%u/victim"));
   assert.ok(patch.includes("https://localhost:%u/attacker"));
   assert.ok(patch.includes("const clientOriginPort = %u;"));
   assert.ok(patch.includes("host: { stringCopy: 'localhost' }, port: { optionalValue: clientOriginPort }"));
