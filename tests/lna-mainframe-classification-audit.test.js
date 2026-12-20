@@ -142,8 +142,8 @@ test("synchronous network loading returns buffered response bytes to WebContent"
 
 test("the normal WebKit LNA fixture is a public page and loopback target on different ports", { skip: !root }, () => {
   const tests = source("Tools/TestWebKitAPI/Tests/WebKit/WKWebView/LocalNetworkAccessTests.mm");
-  assert.match(tests, /The page server's port is mapped\s*public/);
-  assert.match(tests, /the fetch target sits on a second, unmapped port/);
+  assert.match(tests, /page server's port is mapped\\s*public/);
+  assert.match(tests, /fetch target sits on a second, unmapped port/);
   assert.match(tests, /createWebViewWithAddressSpaceOverrides\(makeString\("127\.0\.0\.1:"_s,\s*pageServer\.port\(\),\s*"=public"_s\)\)/);
   assert.match(tests, /TEST\(LocalNetworkAccessTests,\s*PublicPageFetchingLoopbackIsBlockedWithoutGrant\)/);
   assert.match(tests, /EXPECT_TRUE\(waitForFetchResult\(webView\.get\(\)\)\.startsWith\("error:"_s\)\)/);
