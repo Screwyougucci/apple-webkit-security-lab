@@ -1,4 +1,4 @@
-name: WebTransport source regression guard
+name: WebTransport and permission IPC source audit
 
 on:
   workflow_dispatch:
@@ -6,18 +6,18 @@ on:
     branches:
       - audit/webtransport-origin-ipc-guard
     paths:
-      - "tests/webtransport-origin-ipc-guard.test.js"
+      - "tests/webtransport-network-boundary-audit.test.js"
       - ".github/workflows/webtransport-source-guard.yml"
 
 permissions:
   contents: read
 
 jobs:
-  source-guard:
-    # macOS is selected so this can later host Cocoa-specific tests.
-    # This job currently performs source inspection only; it does not build WebKit.
-    runs-on: macos-14
-    timeout-minutes: 15
+  source-audit:
+    # macos-14 was retired; macos-15 is a currently supported hosted runner.
+    # This job inspects source only; it does not build WebKit or prove exploitability.
+    runs-on: macos-15
+    timeout-minutes: 20
     steps:
       - name: Check out the research harness
         uses: actions/checkout@v4
@@ -27,17 +27,31 @@ jobs:
         with:
           node-version: "22"
 
-      - name: Fetch only the WebKit source files under review
+      - name: Fetch the exact WebKit source and native test files under review
         shell: bash
         run: |
           git clone --filter=blob:none --no-checkout --depth 1 https://github.com/WebKit/WebKit.git "$RUNNER_TEMP/WebKit"
           git -C "$RUNNER_TEMP/WebKit" sparse-checkout init --no-cone
           git -C "$RUNNER_TEMP/WebKit" sparse-checkout set \
+            Source/WebCore/Modules/permissions/Permissions.cpp \
+            Source/WebKit/NetworkProcess/Authentication/AuthenticationManager.cpp \
             Source/WebKit/NetworkProcess/NetworkConnectionToWebProcess.cpp \
-            Source/WebKit/NetworkProcess/webtransport/cocoa/NetworkTransportSessionCocoa.mm
+            Source/WebKit/NetworkProcess/NetworkConnectionToWebProcess.messages.in \
+            Source/WebKit/NetworkProcess/NetworkValidationProcedures.h \
+            Source/WebKit/NetworkProcess/webtransport/cocoa/NetworkTransportSessionCocoa.mm \
+            Source/WebKit/UIProcess/Network/NetworkProcessProxy.cpp \
+            Source/WebKit/UIProcess/WebsiteData/WebsiteDataStore.cpp \
+            Source/WebKit/UIProcess/WebsiteData/WebsiteDataStore.h \
+            Source/WebKit/UIProcess/WebPageProxy.cpp \
+            Source/WebKit/UIProcess/WebPermissionControllerProxy.cpp \
+            Source/WebKit/UIProcess/WebProcessProxy.cpp \
+            Source/WebKit/WebProcess/Network/WebTransportSession.cpp \
+            Source/WebKit/WebProcess/WebCoreSupport/WebPermissionController.cpp \
+            Tools/TestWebKitAPI/Tests/WebKit/WKWebView/SiteIsolationNavigation.mm \
+            Tools/TestWebKitAPI/Tests/WebKit/WKWebView/WebTransport.mm
           git -C "$RUNNER_TEMP/WebKit" checkout
 
-      - name: Run source-level regression guards
+      - name: Run source-boundary audit
         env:
           WEBKIT_SOURCE_DIR: ${{ runner.temp }}/WebKit
-        run: node --test tests/webtransport-origin-ipc-guard.test.js
+        run: node --test tests/webtransport-network-boundary-audit.test.js
