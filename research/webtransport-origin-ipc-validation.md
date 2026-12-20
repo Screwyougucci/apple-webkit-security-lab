@@ -210,3 +210,20 @@ It checked out commit `f9c2524eeb257e0bedeac8d9ed10364ad80ba3f4` and reported:
 - **34 total source assertions passed; 0 failed.**
 
 The two newest checks therefore passed against the fetched WebKit source. The CoreIPC inspection demonstrates a plausible way to invoke a declared Networking IPC message from the existing TestWebKitAPI harness, but we have not yet authored or executed a native test that sends `InitializeWebTransportSession` with a foreign page ID. The result is still source/dataflow evidence, not a runtime exploit reproduction.
+
+
+## Native regression-test preparation update (2026-12-19)
+
+Added two repository artifacts:
+
+- `tests/webtransport-native-harness-audit.test.js`: five source assertions covering the existing native WebTransport server-trust fixture, the site-isolation/CoreIPC foreign-page-ID fixture, explicit IPC-testing API enablement, the exact WebTransport IPC argument list, and CoreIPC async-reply / page-ID serialization support.
+- `tests/native-webtransport-page-id-challenge-routing.md`: the native TestWebKitAPI test plan, expected post-fix behavior matrix, and explicit blockers that must be resolved before writing a runnable native test.
+
+The source-audit workflow now runs the new test file. Hosted macOS run:
+https://github.com/Screwyougucci/apple-webkit-security-lab/actions/runs/50581680619
+
+Result: **39 passed, 0 failed** across four Node test commands (8 + 13 + 5 + 13). The five new native-harness checks all passed.
+
+This is a meaningful test-preparation milestone, but it is not yet the requested end-to-end native regression test. In particular, the generated CoreIPC type metadata for `SecurityOriginData`, `WebTransportSessionIdentifier`, and `WebTransportOptions` must be confirmed in a built TestWebKitAPI runtime before supplying an argument object. A guessed IPC payload could fail serialization locally and would not test the vulnerable receiver. The next implementation step is a diagnostic native test that inspects those generated type descriptions, then the two-process challenge-routing test.
+
+WebKit's official testing guide describes TestWebKitAPI as its API/unit-test suite and `Tools/Scripts/run-api-tests` as its runner; the GitHub workflow in this lab does not invoke that suite or compile WebKit. See https://docs.webkit.org/Build%20%26%20Debug/Tests.html.
