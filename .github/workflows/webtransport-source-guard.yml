@@ -37,6 +37,15 @@ jobs:
             Source/WebCore/Modules/fetch/IPAddressSpace.h \
             Source/WebCore/Modules/permissions/PermissionState.h \
             Source/WebCore/Modules/permissions/Permissions.cpp \
+            Source/WebCore/platform/RegistrableDomain.h \
+            Source/WebCore/platform/PublicSuffixStore.cpp \
+            Source/WebCore/platform/network/ResourceRequestBase.h \
+            Source/WebKit/NetworkProcess/NetworkLoadChecker.cpp \
+            Source/WebKit/NetworkProcess/NetworkResourceLoader.h \
+            Source/WebKit/NetworkProcess/NetworkResourceLoadParameters.h \
+            Source/WebKit/NetworkProcess/NetworkResourceLoadParameters.cpp \
+            Source/WebKit/NetworkProcess/NetworkResourceLoadParameters.serialization.in \
+            Source/WebKit/WebProcess/Network/WebLoaderStrategy.cpp \
             Source/WebKit/NetworkProcess/Authentication/AuthenticationManager.cpp \
             Source/WebKit/NetworkProcess/NetworkConnectionToWebProcess.cpp \
             Source/WebKit/NetworkProcess/NetworkConnectionToWebProcess.messages.in \
@@ -64,3 +73,4 @@ jobs:
         run: |
           node --test tests/local-network-permission-query-audit.test.js
           node --test tests/webtransport-network-boundary-audit.test.js
+          node --test tests/lna-mainframe-classification-audit.test.js
