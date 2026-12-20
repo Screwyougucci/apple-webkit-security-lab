@@ -125,10 +125,20 @@ Public source search found the feature implementation and its expected semantics
 
 - [WebKit Bug 324190](https://bugs.webkit.org/show_bug.cgi?id=324190) records the feature work that added the decision map and navigator.permissions.query(); it is not this security issue.
 - [WebKit change f83ad9](https://commits.webkit.org/321658@main) explains that queries are answered in the networking process where the permission decision is enforced and that the stored key is the full origin pair plus address space.
-- [WebKit change 2917d6](https://commits.webkit.org/322?format=html) introduced the embedder prompt and UI-process storage path.
+- [WebKit change 2917d6](https://github.com/WebKit/WebKit/commit/2917d6c16d9c986306a567222dda3ef72e2a1ddb) introduced the embedder prompt and UI-process storage path.
 - WebKit's public September 2026 page-ID allow-list fix establishes that a compromised WebContent process supplying another page's identifier is a threat they defend against. The LNA query uses an optional page ID but appears to trust the origin before checking it.
 
 Public searches cannot rule out undisclosed, private, or embargoed reports. The feature bug and its implementation are known prior art; only the distinct forged-origin state disclosure remains a candidate.
+
+## GitHub Actions source-audit result
+
+The hosted macOS workflow completed successfully for commit a33c0a6a6ba6209f58265b8edc003fc60daf8580 on a macos-15-arm64 runner (macOS 15.8.3). The log shows:
+- Local Network Access IPC audit: 7 passed, 0 failed, 0 skipped.
+- WebTransport / page-ID source audit: 6 passed, 0 failed, 0 skipped.
+
+[Open the GitHub Actions run](https://github.com/Screwyougucci/apple-webkit-security-lab/actions/runs/50570159639).
+
+These are source-structure checks against a shallow checkout of WebKit main. The workflow did not build or launch WebKit, run TestWebKitAPI, send the forged CoreIPC message, or observe a permission-state reply. Thus the source evidence is independently repeatable in CI, but the cross-process disclosure remains runtime-unverified.
 
 ## Current verdict
 
