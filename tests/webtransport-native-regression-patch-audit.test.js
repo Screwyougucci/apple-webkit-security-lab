@@ -1,0 +1,50 @@
+const { test } = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+
+const patchPath = path.join(__dirname, "..", "patches", "webkit-webtransport-page-id-native-test.patch");
+const patch = fs.readFileSync(patchPath, "utf8");
+
+test("native WebTransport patch uses a two-process attacker/victim setup", () => {
+  assert.ok(patch.includes("siteIsolatedViewAndDelegate(victimConfiguration)"));
+  assert.ok(patch.includes("siteIsolatedViewAndDelegate(attackerConfiguration)"));
+  assert.ok(patch.includes("IPCTestingAPIEnabled"));
+  assert.ok(patch.includes("_webPageProxyIdentifierForTesting"));
+  assert.ok(patch.includes("EXPECT_NE([attackerView _webProcessIdentifier], [victimView _webProcessIdentifier])"));
+});
+
+test("native WebTransport patch has an authorized positive control and a foreign-page regression case", () => {
+  assert.ok(patch.includes("sendInitialize(ownPageServer.port(), attackerPageProxyIdentifier, 900001)"));
+  assert.ok(patch.includes("sendInitialize(foreignPageServer.port(), victimPageProxyIdentifier, 900002)"));
+  assert.ok(patch.includes("EXPECT_TRUE(attackerReceivedChallenge)"));
+  assert.ok(patch.includes("EXPECT_FALSE(victimReceivedChallenge)"));
+  assert.ok(patch.includes("EXPECT_FALSE(foreignServerReceivedConnection)"));
+});
+
+test("CoreIPC payload is serialized before the native test sends it", () => {
+  assert.ok(patch.includes("ArgumentSerializer.serializeArguments(definition.arguments, messageArguments)"));
+  assert.ok(patch.includes("WebCore::SecurityOriginData::Tuple"));
+  assert.ok(patch.includes("serverCertificateHashes: []"));
+  assert.ok(patch.includes("additionalHeaders: []"));
+  assert.ok(patch.includes("CoreIPC.Networking.NetworkConnectionToWebProcess.InitializeWebTransportSession(0, messageArguments, resolve)"));
+});
+
+test("unified diff hunk line counts are internally consistent", () => {
+  const lines = patch.split("\n");
+  const starts = [];
+  for (let i = 0; i < lines.length; i++) {
+    const match = lines[i].match(/^@@ -(\d+),(\d+) \+(\d+),(\d+) @@$/);
+    if (match) starts.push({ index: i, oldCount: Number(match[2]), newCount: Number(match[4]) });
+  }
+  assert.equal(starts.length, 3, "Expected two import hunks and one test hunk");
+  for (let h = 0; h < starts.length; h++) {
+    const start = starts[h].index + 1;
+    const end = h + 1 < starts.length ? starts[h + 1].index : lines.length;
+    const body = lines.slice(start, end).filter(line => line.length);
+    const oldCount = body.filter(line => line.startsWith(" ") || line.startsWith("-")).length;
+    const newCount = body.filter(line => line.startsWith(" ") || line.startsWith("+")).length;
+    assert.equal(oldCount, starts[h].oldCount, `Wrong old line count in hunk ${h + 1}`);
+    assert.equal(newCount, starts[h].newCount, `Wrong new line count in hunk ${h + 1}`);
+  }
+});
