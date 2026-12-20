@@ -179,3 +179,20 @@ The changes were committed as `df414d014a8bcb9ae01edad77679af48d64cf9a9`. GitHub
 https://github.com/Screwyougucci/apple-webkit-security-lab/actions/runs/50581395626
 
 No pass/fail result is claimed for these four new assertions until that run completes. As before, even a successful run will be source-audit evidence only, not native WebKit runtime reproduction.
+
+
+### CI outcome for the four routing tests
+
+The hosted macOS 15 source-audit run for commit `df414d014a8bcb9ae01edad77679af48d64cf9a9` completed successfully:
+https://github.com/Screwyougucci/apple-webkit-security-lab/actions/runs/50581395626
+
+- The expanded WebTransport boundary file reported **11 passed, 0 failed** (up from 7 assertions).
+- The other workflow test files reported 8 and 13 passing checks, respectively.
+- Total: **32 passed, 0 failed** across the three test commands. (The earlier run had 28.)
+- This confirms the source assertions matched the fetched WebKit main source at that run's checkout. It does not prove runtime exploitability.
+
+Two more feasibility checks were then added in commit `ca5dc396acc24704c7ee2fc4da168860f987dc53`:
+- CoreIPC's generic Networking message wrapper can serialize a message's declared arguments and send async replies; the helper explicitly registers `WebPageProxyIdentifier` as an object identifier.
+- The serialized `ClientOrigin` struct declares non-null validators for both top and client origins.
+
+Those two newest checks have **not yet been observed in a completed CI run**. The workflow path filter was broadened to trigger on any change under `tests/**` in commit `f9c2524eeb257e0bedeac8d9ed10364ad80ba3f4`; no run for that commit was visible at the time of this note.
