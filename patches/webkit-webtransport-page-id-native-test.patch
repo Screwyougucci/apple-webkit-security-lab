@@ -130,12 +130,10 @@ index c7f30b878fac4ebd29c128ec895c9f28c491aeb7..00000000000000000000000000000000
 +
 +    // Positive control: an authorized session from the attacker process must challenge
 +    // the attacker's own navigation delegate.
-+    bool ownServerReceivedConnection = false;
++    bool ownServerAcceptedSession = false;
 +    WebTransportServer ownPageServer([&](ConnectionGroup group) -> ConnectionTask {
-+        auto connection = co_await group.receiveIncomingConnection();
-+        ownServerReceivedConnection = true;
-+        while (true)
-+            co_await connection.awaitableReceiveBytes();
++        ownServerAcceptedSession = true;
++        co_await group.awaitableFailure();
 +    });
 +    sendInitialize(ownPageServer.port(), attackerPageProxyIdentifier, 900001);
 +    EXPECT_TRUE(attackerReceivedChallenge);
@@ -149,12 +147,10 @@ index c7f30b878fac4ebd29c128ec895c9f28c491aeb7..00000000000000000000000000000000
 +    // On the unpatched baseline, the victim delegate is expected to receive this
 +    // challenge and the EXPECT_FALSE below should fail. The receiver-side fix should
 +    // reject the IPC before creating a NetworkTransportSession.
-+    bool foreignServerReceivedConnection = false;
++    bool foreignServerAcceptedSession = false;
 +    WebTransportServer foreignPageServer([&](ConnectionGroup group) -> ConnectionTask {
-+        auto connection = co_await group.receiveIncomingConnection();
-+        foreignServerReceivedConnection = true;
-+        while (true)
-+            co_await connection.awaitableReceiveBytes();
++        foreignServerAcceptedSession = true;
++        co_await group.awaitableFailure();
 +    });
 +    sendInitialize(foreignPageServer.port(), victimPageProxyIdentifier, 900002);
 +    EXPECT_FALSE(victimReceivedChallenge);
