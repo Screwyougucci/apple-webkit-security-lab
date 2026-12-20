@@ -2,61 +2,67 @@
 
 ## Current assessment
 
-The focused candidate is a missing per-process authorization check for the WebPageProxyIdentifier supplied to InitializeWebTransportSession. The source call chain connects that identifier to Cocoa's server-trust challenge route, which then identifies a UI-process WebPageProxy and invokes that page's navigation client.
+The focused candidate is a missing per-process authorization check for the WebPageProxyIdentifier supplied to WebTransport's InitializeWebTransportSession IPC. The live GitHub WebKit main source is the reference snapshot for this update; older Gitiles pages in earlier notes were behind current main and showed a previous five-argument signature.
 
-Status: source-confirmed missing check plus an actionable native test design. Runtime misrouting has not been reproduced. Do not describe this as confirmed exploitability or as account takeover, credential theft, or RCE.
+Status: source-confirmed missing check, directly connected to a UI-process authentication-challenge routing path, with a reproducible native test design. The WebTransport cross-page routing effect has not yet been reproduced at runtime.
 
-## Evidence
+## Current-source evidence
 
-### 1. WebKit has explicitly addressed this exact page-identity threat model elsewhere
+### 1. Live main declaration and receiver
 
-WebKit commit 6ed0b1c35498b3782df524e693e313b611e20f99, dated 2026-09-23, introduces a per-process WebPageProxyIdentifier allow-list. Its rationale states that a malicious WebContent process can impersonate another page by guessing its WebPageProxyIdentifier. The commit adds receiver-side checks to several NetworkProcess IPC handlers, including the WebSocket CreateSocketChannel path.
+The current message declaration has six arguments: identifier, url, WebTransportOptions, additionalHeaders, pageID, and IPC::Untrusted<ClientOrigin>. The receiver extracts ClientOrigin via unsafeExtractWithoutValidation(IPC::UnvalidatedReason::NeedsReview), applies URL/port/IP/session/feature/header checks, and then creates NetworkTransportSession with the supplied pageID. There is no allowsWebPageProxyIdentifier(m_webProcessIdentifier, pageID) guard before creation.
 
-Source: https://github.com/WebKit/WebKit/commit/6ed0b1c35498b3782df524e693e313b611e20f99
+Current upstream files:
+- https://github.com/WebKit/WebKit/blob/main/Source/WebKit/NetworkProcess/NetworkConnectionToWebProcess.messages.in
+- https://github.com/WebKit/WebKit/blob/main/Source/WebKit/NetworkProcess/NetworkConnectionToWebProcess.cpp
 
-### 2. The native test harness demonstrates a foreign page ID can be supplied over IPC
+### 2. WebSocket uses the exact guard missing from WebTransport
 
-WebKit's SiteIsolationNavigation.mm test ThirdPartyCookieBlockingSpoofedWebPageProxyID creates victim and attacker WKWebViews in different WebContent processes, obtains the victim's actual _webPageProxyIdentifierForTesting value, enables IPCTestingAPIEnabled for the attacker view, and sends GetRawCookies over CoreIPC with the victim page ID. The test expects the receiver not to return the victim's cookies. This directly establishes that a native TestWebKitAPI test can obtain and submit a real foreign page ID across process boundaries.
+Current NetworkConnectionToWebProcess.cpp's WebSocket createSocketChannel handler calls allowsWebPageProxyIdentifier(m_webProcessIdentifier, webPageProxyID). If the ID is not in the process-specific allow-list, it logs and drops the request before NetworkSocketChannel::create. The same handler does not use MESSAGE_CHECK for this stale/foreign page ID, avoiding renderer termination for normal page teardown races.
 
-Source: https://chromium.googlesource.com/external/github.com/WebKit/webkit/+/197eb3ab77a8c923e0653469699f87c26baea0e8/Tools/TestWebKitAPI/Tests/WebKit/WKWebView/SiteIsolationNavigation.mm
+The helper NetworkProcess::allowsWebPageProxyIdentifier looks up the allowed page-ID set keyed by the sending ProcessIdentifier and checks membership.
 
-Important distinction: this existing test covers GetRawCookies, not WebTransport. It proves the page-ID forging test technique, not WebTransport impact.
+Current upstream files:
+- https://github.com/WebKit/WebKit/blob/main/Source/WebKit/NetworkProcess/NetworkConnectionToWebProcess.cpp
+- https://github.com/WebKit/WebKit/blob/main/Source/WebKit/NetworkProcess/NetworkProcess.cpp
 
-### 3. Current WebTransport receiver shape and missing check
+### 3. Existing native spoof test proves the test technique
 
-The current NetworkConnectionToWebProcess.cpp initializeWebTransportSession handler performs URL/port/IP and duplicate-session checks, then calls NetworkTransportSession::create with the IPC-supplied pageID. It does not call allowsWebPageProxyIdentifier(m_webProcessIdentifier, pageID) before creating the session.
+Current SiteIsolationNavigation.mm contains ThirdPartyCookieBlockingSpoofedWebPageProxyID. It obtains the victim's _webPageProxyIdentifierForTesting value, enables IPCTestingAPIEnabled on the attacker view, confirms the two WKWebViews have different WebContent process IDs, then sends GetRawCookies using the victim page ID. It expects no cookies. This is direct evidence that TestWebKitAPI can inject a valid foreign page ID into a NetworkProcess IPC from another WebContent process.
 
-Source snapshot: https://chromium.googlesource.com/external/github.com/WebKit/webkit/+/b061fa4644bfa034e274291f2f5b16a997bfcb1a/Source/WebKit/NetworkProcess/NetworkConnectionToWebProcess.cpp
+Important distinction: the existing test exercises GetRawCookies, not WebTransport. It proves the setup technique, not the WebTransport impact.
 
-The neighboring WebSocket createSocketChannel handler uses the per-process allow-list. The helper checks the supplied page identifier against the set registered for the sending process.
+Current upstream file: https://github.com/WebKit/WebKit/blob/main/Tools/TestWebKitAPI/Tests/WebKit/WKWebView/SiteIsolationNavigation.mm
 
-### 4. Correct current WebTransport IPC declaration
+### 4. WebTransport's pageID is later used for server-trust challenge routing
 
-The declaration is a five-argument message: identifier, url, options, pageID, clientOrigin. It contains no additionalHeaders parameter and does not wrap ClientOrigin in IPC::Untrusted.
+Current NetworkTransportSessionCocoa.mm's didReceiveServerTrustChallenge skips the ordinary UI challenge route when serverCertificateHashes is non-empty and instead checks the certificate hash. With the hashes empty, it constructs an NSURLAuthenticationMethodServerTrust challenge and forwards pageID plus clientOrigin.topOrigin to AuthenticationManager.
 
-Source: https://chromium.googlesource.com/external/github.com/WebKit/webkit/+/f10b871ab9020a41d4e398647cfe587045ec8097/Source/WebKit/NetworkProcess/NetworkConnectionToWebProcess.messages.in
+Current AuthenticationManager forwards pageID to NetworkProcessProxy. NetworkProcessProxy first resolves WebProcessProxy::webPage(pageID), which uses globalPageMap().get(pageID), without checking which WebContent process originated the WebTransport IPC. If a page resolves, the challenge is sent to that page's didReceiveAuthenticationChallengeProxy and its navigation client's didReceiveAuthenticationChallenge callback. Only a failed page lookup uses the top-origin/visibility fallback.
 
-Correction: older research text that attributed unsafeExtractWithoutValidation(NeedsReview) or an extra-headers parameter to this WebTransport handler was stale/inaccurate. Those statements are withdrawn and are not the basis of this finding.
-
-### 5. The page ID reaches the Cocoa server-trust challenge router
-
-When the WebTransport Cocoa backend uses the ordinary server-trust route (serverCertificateHashes empty), its callback constructs an NSURLAuthenticationMethodServerTrust challenge and forwards pageID plus clientOrigin.topOrigin to AuthenticationManager. The UI-process NetworkProcessProxy first attempts to resolve pageID to a WebPageProxy; if found, it directly invokes that page's didReceiveAuthenticationChallengeProxy path, which calls the page's navigation client. The origin-based fallback is only used when direct page lookup misses.
-
-Sources:
-- https://chromium.googlesource.com/external/github.com/WebKit/webkit/+/8cc5d073e70ecb73fc5d907571c0052a419806f5/Source/WebKit/NetworkProcess/webtransport/cocoa/NetworkTransportSessionCocoa.mm
+Current upstream files:
+- https://github.com/WebKit/WebKit/blob/main/Source/WebKit/NetworkProcess/webtransport/cocoa/NetworkTransportSessionCocoa.mm
+- https://github.com/WebKit/WebKit/blob/main/Source/WebKit/NetworkProcess/Authentication/AuthenticationManager.cpp
 - https://github.com/WebKit/WebKit/blob/main/Source/WebKit/UIProcess/Network/NetworkProcessProxy.cpp
+- https://github.com/WebKit/WebKit/blob/main/Source/WebKit/UIProcess/WebProcessProxy.cpp
 - https://github.com/WebKit/WebKit/blob/main/Source/WebKit/UIProcess/WebPageProxy.cpp
 
-### 6. Native test plan and remaining blocker
+## ClientOrigin is a separate secondary concern
 
-The native test should combine the existing site-isolation/CoreIPC foreign-page-ID pattern with the existing WebTransportServer server-trust fixture. Use local endpoints, a valid foreign page ID, and empty serverCertificateHashes. Test the attacker's own page ID as a positive control. Record session creation, CONNECT, and which WKWebView navigation delegate receives the challenge.
+The live main message wraps ClientOrigin in IPC::Untrusted, and the receiver currently calls unsafeExtractWithoutValidation(NeedsReview). That is a real source observation, but it is separate from the page-ID authorization issue. Do not present it as proof of origin spoofing or as the main impact; previous WebKit-origin review discussions exist, and this experiment should keep origin values valid and controlled.
 
-The exact generated CoreIPC typeInfo representations for WebTransportOptions, WebTransportSessionIdentifier, and ClientOrigin still need to be observed in a built TestWebKitAPI runtime. Do not guess a serialized payload. No native TestWebKitAPI run has yet occurred.
+## Native test plan and remaining blocker
 
-The latest verified GitHub Actions run was source-audit-only. It ran on a hosted macOS runner but did not build WebKit or run the native tests. A green static audit is evidence that the checked source structure matches the assertions, not proof of runtime exploitability.
+The strongest next experiment combines the existing site-isolation/CoreIPC foreign-page-ID pattern with the existing WKWebView WebTransport server-trust fixture. Use a local HTTP/3 endpoint, a valid foreign page ID, and empty serverCertificateHashes. Test the attacker's own page ID first, then the victim's. Record session creation, CONNECT, and which page's navigation delegate receives the server-trust challenge.
+
+The exact generated CoreIPC typeInfo serialization forms for WebTransportSessionIdentifier, WebTransportOptions, additionalHeaders, and Untrusted<ClientOrigin> have not been confirmed in a built TestWebKitAPI runtime. Do not guess the payload or call serialization rejection a negative exploit result. No native TestWebKitAPI run has happened yet.
+
+Latest GitHub Actions source workflow: https://github.com/Screwyougucci/apple-webkit-security-lab/actions/workflows/webtransport-source-guard.yml
+
+The source workflow's passing assertions establish current source structure and reusable test prerequisites only. They do not build WebKit or demonstrate challenge delivery to a foreign WKWebView.
 
 ## Impact and novelty limits
 
-The prerequisite is a compromised WebContent process or equivalent ability to send forged IPC. Ordinary page JavaScript has not been shown to access arbitrary page IDs. The potential impact is cross-page routing or UI confusion involving a WebTransport server-trust challenge. There is no evidence here of credential exfiltration, account takeover, client certificate disclosure, or RCE.
+The necessary starting condition is a compromised WebContent process or equivalent capability to send forged IPC. Ordinary page JavaScript has not been shown to expose arbitrary page IDs. The potential impact is cross-page delivery of a WebTransport server-trust challenge (UI confusion / wrong navigation-client routing). No account takeover, credential theft, client-certificate disclosure, or RCE has been demonstrated.
 
-The general page-ID impersonation weakness is already public and explicitly addressed by WebKit in other IPC handlers. The WebTransport omission may still merit upstream review, but novelty cannot be guaranteed without checking private Bugzilla/Radar records and non-public reports.
+The general page-ID impersonation class is already documented and WebKit has guarded multiple IPC endpoints. The WebTransport omission is a specific endpoint gap and may merit upstream review, but novelty cannot be guaranteed without checking private Bugzilla/Radar records and non-public reports.
