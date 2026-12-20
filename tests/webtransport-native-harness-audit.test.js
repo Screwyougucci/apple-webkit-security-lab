@@ -53,7 +53,7 @@ test("current InitializeWebTransportSession IPC declaration has five expected ar
     "URL url",
     "struct WebCore::WebTransportOptions options",
     "WebKit::WebPageProxyIdentifier pageID",
-    "struct WebCore::ClientOrigin clientOrigin",
+    "WebCore::ClientOrigin clientOrigin",
   ]) assert.ok(declaration.includes(field), "Missing IPC argument: " + field);
   assert.ok(declaration.includes("optional<WebCore::WebTransportConnectionInfo> connectionInfo"));
   assert.equal(declaration.includes("additionalHeaders"), false);
