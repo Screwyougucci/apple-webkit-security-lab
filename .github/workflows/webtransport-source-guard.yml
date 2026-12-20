@@ -41,6 +41,7 @@ jobs:
             Source/WebCore/platform/PublicSuffixStore.cpp \
             Source/WebCore/platform/network/ResourceRequestBase.h \
             Source/WebKit/NetworkProcess/NetworkLoadChecker.cpp \
+            Source/WebKit/NetworkProcess/NetworkLoad.cpp \
             Source/WebKit/NetworkProcess/NetworkProcess.cpp \
             Source/WebKit/NetworkProcess/NetworkResourceLoader.h \
             Source/WebKit/NetworkProcess/NetworkResourceLoadParameters.h \
