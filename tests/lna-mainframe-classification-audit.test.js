@@ -150,3 +150,57 @@ test("the normal WebKit LNA fixture is a public page and loopback target on diff
   assert.match(tests, /TEST\(LocalNetworkAccessTests,\s*PublicPageFetchingLoopbackIsBlockedWithoutGrant\)/);
   assert.match(tests, /EXPECT_TRUE\(waitForFetchResult\(webView\.get\(\)\)\.startsWith\("error:"_s\)\)/);
 });
+
+
+test("the allowed-first-party gate checks only the registrable domain, not scheme or port", { skip: !root }, () => {
+  const networkProcess = source("Source/WebKit/NetworkProcess/NetworkProcess.cpp");
+  const body = functionBody(
+    networkProcess,
+    "bool NetworkProcess::allowsFirstPartyForCookies(WebCore::ProcessIdentifier processIdentifier, const URL& firstParty)"
+  );
+  assert.match(body, /return allowsFirstPartyForCookies\s*\(\s*processIdentifier,\s*RegistrableDomain\s*\{\s*firstParty\s*\}\s*\)/);
+
+  const domainOverload = functionBody(
+    networkProcess,
+    "bool NetworkProcess::allowsFirstPartyForCookies(WebCore::ProcessIdentifier processIdentifier, const RegistrableDomain& firstPartyDomain)"
+  );
+  assert.match(domainOverload, /set\.contains\(firstPartyDomain\)/);
+  assert.doesNotMatch(domainOverload, /protocol\(\)|port\(\)|Site\s*\{/);
+});
+
+test("redirect responses are rechecked using the original-request main-frame exemption", { skip: !root }, () => {
+  const loader = source("Source/WebKit/NetworkProcess/NetworkResourceLoader.cpp");
+  const redirect = functionBody(
+    loader,
+    "void NetworkResourceLoader::didFinishWithRedirectResponse("
+  );
+  assert.match(redirect, /didReceiveResponse\s*\(\s*WTF::move\(redirectResponse\)/);
+
+  const receive = functionBody(
+    loader,
+    "void NetworkResourceLoader::didReceiveResponse("
+  );
+  assert.match(
+    receive,
+    /checkLocalNetworkAccess\s*\(\s*m_parameters\.request,\s*m_networkLoad\s*\?\s*m_networkLoad->currentRequest\(\)\.url\(\)\s*:\s*m_response\.url\(\)/
+  );
+
+  const lna = functionBody(
+    loader,
+    "void NetworkResourceLoader::checkLocalNetworkAccess("
+  );
+  const earlyReturn = lna.slice(0, lna.indexOf("CheckedPtr networkSession"));
+  assert.match(earlyReturn, /originalRequest\(\)\.url\(\)/);
+  assert.match(earlyReturn, /originalRequest\(\)\.firstPartyForCookies\(\)/);
+  assert.doesNotMatch(earlyReturn, /currentURL|request\.url\(\)/);
+});
+
+test("an empty frame-ancestor list makes the parent-origin CORP context absent", { skip: !root }, () => {
+  const parameters = source("Source/WebKit/NetworkProcess/NetworkResourceLoadParameters.cpp");
+  const parentOrigin = functionBody(
+    parameters,
+    "NetworkResourceLoadParameters::parentOrigin() const"
+  );
+  assert.match(parentOrigin, /if\s*\(frameAncestorOrigins\.isEmpty\(\)\)\s*return nullptr/);
+  assert.match(parentOrigin, /return frameAncestorOrigins\.first\(\)\.ptr\(\)/);
+});
