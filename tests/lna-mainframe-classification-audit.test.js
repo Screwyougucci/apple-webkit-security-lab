@@ -214,3 +214,35 @@ test("an empty frame-ancestor list makes the parent-origin CORP context absent",
   assert.match(parentOrigin, /if\s*\(frameAncestorOrigins\.isEmpty\(\)\)\s*return nullptr/);
   assert.match(parentOrigin, /return frameAncestorOrigins\.first\(\)\.ptr\(\)/);
 });
+
+
+test("synchronous loads are permitted to follow redirects after the redirect LNA check", { skip: !root }, () => {
+  const loader = source("Source/WebKit/NetworkProcess/NetworkResourceLoader.cpp");
+  const redirect = functionBody(
+    loader,
+    "void NetworkResourceLoader::continueWillSendRedirectedRequestAfterLocalNetworkAccessCheck("
+  );
+  assert.match(redirect, /checkRedirection/);
+  assert.match(redirect, /if\s*\(this->isSynchronous\(\)\)/);
+  assert.match(redirect, /this->continueWillSendRequest\(WTF::move\(result->redirectRequest\),\s*false/);
+  assert.match(redirect, /this->continueWillSendRedirectedRequest\(/);
+});
+
+test("Navigate mode returns a Basic response before CORS, and empty ancestors disable navigation CORP", { skip: !root }, () => {
+  const checker = source("Source/WebKit/NetworkProcess/NetworkLoadChecker.cpp");
+  const validate = functionBody(checker, "ResourceError NetworkLoadChecker::validateResponse(");
+
+  const navigateBranch = validate.indexOf("if (m_options.mode == FetchOptions::Mode::Navigate || m_isSameOriginRequest)");
+  const basicTaint = validate.indexOf("response.setTainting(ResourceResponse::Tainting::Basic)");
+  const corsAssertion = validate.indexOf("ASSERT(m_options.mode == FetchOptions::Mode::Cors)");
+  const corsCall = validate.indexOf("passesAccessControlCheck(");
+  assert.ok(navigateBranch >= 0 && basicTaint > navigateBranch);
+  assert.ok(corsAssertion > basicTaint);
+  assert.ok(corsCall > corsAssertion);
+  assert.match(validate, /if\s*\(m_parentOrigin\s*&&\s*m_options\.mode\s*==\s*FetchOptions::Mode::Navigate\)/);
+
+  const parameters = source("Source/WebKit/NetworkProcess/NetworkResourceLoadParameters.cpp");
+  const parentOrigin = functionBody(parameters, "NetworkResourceLoadParameters::parentOrigin() const");
+  assert.match(parentOrigin, /if\s*\(frameAncestorOrigins\.isEmpty\(\)\)\s*return nullptr/);
+});
+
