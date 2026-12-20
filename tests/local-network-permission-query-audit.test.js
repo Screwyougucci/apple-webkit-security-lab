@@ -121,6 +121,9 @@ test("existing native LNA and site-isolation tests can seed and query permission
 
 test("CoreIPC serializer supports the exact optional and SecurityOriginData shapes required by the test", { skip: !root }, () => {
   const coreIPC = source("Tools/TestWebKitAPI/Resources/cocoa/coreipc.js");
+  assert.match(coreIPC, /this\.messages = deepCopy\(IPC\.messages\)/);
+  assert.match(coreIPC, /this\.Networking = this\.initializeMessages\("Networking"\)/);
+  assert.match(coreIPC, /for\s*\(const\s*\[key,\s*value\]\s*of\s*Object\.entries\(this\.messages\)\)/);
   assert.match(coreIPC, /static serializeOptional\(innerType, argument\)/);
   assert.match(coreIPC, /if \(Object\.hasOwn\(argument,\s*"optionalValue"\)\)/);
   assert.match(coreIPC, /static serializeVariant\(innerType, argument\)/);
