@@ -117,3 +117,53 @@ test("the existing WebTransport and site-isolation tests provide reusable native
   assert.match(siteIsolationTest, /CoreIPC\.Networking\.NetworkConnectionToWebProcess\.GetRawCookies/);
   assert.match(siteIsolationTest, /EXPECT_NE\(\[attackerView _webProcessIdentifier\], \[victimView _webProcessIdentifier\]\)/);
 });
+
+test("WebTransport server-trust challenge forwards the IPC pageID into UI-process page routing", { skip: !root }, () => {
+  const cocoa = source("Source/WebKit/NetworkProcess/webtransport/cocoa/NetworkTransportSessionCocoa.mm");
+  const serverTrust = section(
+    cocoa,
+    "static void didReceiveServerTrustChallenge(",
+    "static String joinProtocolStrings("
+  );
+  assert.match(
+    serverTrust,
+    /authenticationManager\(\)->didReceiveAuthenticationChallenge\([^;]*pageID,\s*&clientOrigin\.topOrigin/
+  );
+
+  const authentication = source("Source/WebKit/NetworkProcess/Authentication/AuthenticationManager.cpp");
+  const receiveChallenge = section(
+    authentication,
+    "void AuthenticationManager::didReceiveAuthenticationChallenge(PAL::SessionID",
+    "void AuthenticationManager::didReceiveAuthenticationChallenge(IPC::MessageSender"
+  );
+  assert.match(
+    receiveChallenge,
+    /Messages::NetworkProcessProxy::DidReceiveAuthenticationChallenge\(sessionID,\s*\*pageID,\s*topOriginData/
+  );
+
+  const ui = source("Source/WebKit/UIProcess/Network/NetworkProcessProxy.cpp");
+  const route = section(
+    ui,
+    "void NetworkProcessProxy::didReceiveAuthenticationChallenge(",
+    "void NetworkProcessProxy::requestLocalNetworkAccessPermission("
+  );
+  assert.match(route, /WebProcessProxy::webPage\(pageID\)/);
+  assert.match(route, /page->didReceiveAuthenticationChallengeProxy/);
+
+  const process = source("Source/WebKit/UIProcess/WebProcessProxy.cpp");
+  const lookup = section(
+    process,
+    "WebPageProxy* WebProcessProxy::webPage(WebPageProxyIdentifier pageID)",
+    "WebPageProxy* WebProcessProxy::webPage(PageIdentifier pageID)"
+  );
+  assert.match(lookup, /return globalPageMap\(\)\.get\(pageID\)/);
+  assert.doesNotMatch(lookup, /isAssociatedWithPage|allowsWebPageProxyIdentifier/);
+
+  const page = source("Source/WebKit/UIProcess/WebPageProxy.cpp");
+  const pageHandler = section(
+    page,
+    "void WebPageProxy::didReceiveAuthenticationChallengeProxy(",
+    "bool WebPageProxy::canShowLocalNetworkAccessPrompt("
+  );
+  assert.match(pageHandler, /m_navigationClient->didReceiveAuthenticationChallenge\(\*this/);
+});
