@@ -81,6 +81,18 @@ Relevant public source history:
 
 The source regression test was tightened so it requires the allow-list check to occur **before** `NetworkTransportSession::create`, rather than merely appearing somewhere in the handler. This remains a static guard; it has not been run against a local WebKit checkout.
 
+## GitHub CI result (hosted macOS)
+
+The repository's existing `WebTransport and permission IPC source audit` workflow completed on a hosted macOS 15 runner for commit `115b1b32acb3c95475fcf24dad8a47068ff652f3`.
+
+- Run: https://github.com/Screwyougucci/apple-webkit-security-lab/actions/runs/50580351557
+- Result: **success**
+- Source-audit tests: 8 + 7 + 13 = **28 passing checks, 0 failures**
+- The new seventh test in `webtransport-network-boundary-audit.test.js` checks the full source chain from Cocoa's server-trust callback, through `AuthenticationManager`, into UI-process page lookup and the target page's navigation client.
+- The existing test also confirms that WebTransport lacks the process-scoped page-ID guard while WebSocket has it.
+
+This is reproducible CI evidence that the audited source has the described dataflow and missing check. The workflow fetches source and runs Node assertions; it does not compile WebKit, forge the IPC at runtime, start the local HTTP/3 server, or observe an actual challenge landing on a foreign WKWebView.
+
 ## Why runtime testing needs a macOS WebKit build
 
 The inspected handshake implementation uses Apple's Network.framework WebTransport APIs in `NetworkTransportSessionCocoa.mm`. A browser-level test using stock Playwright WebKit cannot forge this private WebContent-to-NetworkProcess IPC argument. A proper end-to-end test needs:
