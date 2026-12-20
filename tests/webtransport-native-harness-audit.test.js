@@ -76,3 +76,39 @@ test("CoreIPC supports asynchronous message replies and WebPageProxyIdentifier s
   assert.ok(coreIPC.includes("sendWithAsyncReply"));
   assert.ok(coreIPC.includes("ArgumentSerializer.serializeArguments"));
 });
+test("WebTransportOptions serialized fields and default values are inspectable", () => {
+  const schema = source("Source/WebKit/NetworkProcess/webtransport/WebTransport.serialization.in");
+  const options = section(schema, "struct WebCore::WebTransportOptions", "enum class WebCore::WebTransportCongestionControl");
+  for (const field of [
+    "bool allowPooling",
+    "bool requireUnreliable",
+    "Vector<WebCore::WebTransportHash> serverCertificateHashes",
+    "WebCore::WebTransportCongestionControl congestionControl",
+    "anticipatedConcurrentIncomingUnidirectionalStreams",
+    "anticipatedConcurrentIncomingBidirectionalStreams",
+    "Vector<String> protocols",
+    "datagramsReadableType",
+  ]) assert.ok(options.includes(field), "Missing WebTransportOptions field: " + field);
+  const header = source("Source/WebCore/Modules/webtransport/WebTransportOptions.h");
+  assert.ok(header.includes("bool allowPooling { false }"));
+  assert.ok(header.includes("bool requireUnreliable { false }"));
+  assert.ok(header.includes("WebTransportCongestionControl::Default"));
+});
+
+test("ClientOrigin serializer requires non-null top and client SecurityOriginData", () => {
+  const schema = source("Source/WebKit/Shared/WebCoreArgumentCoders.serialization.in");
+  const clientOrigin = section(schema, "struct WebCore::ClientOrigin", "header: <WebCore/Page.h>");
+  assert.ok(clientOrigin.includes("!topOrigin->isNull()"));
+  assert.ok(clientOrigin.includes("!clientOrigin->isNull()"));
+  assert.ok(clientOrigin.includes("WebCore::SecurityOriginData topOrigin"));
+  assert.ok(clientOrigin.includes("WebCore::SecurityOriginData clientOrigin"));
+});
+
+test("WebTransportSessionIdentifier is an AtomicObjectIdentifier encoded as uint64", () => {
+  const session = source("Source/WebKit/NetworkProcess/webtransport/NetworkTransportSession.h");
+  assert.ok(session.includes("using WebTransportSessionIdentifier = AtomicObjectIdentifier<WebTransportSessionIdentifierType>"));
+  const identifiers = source("Source/WebKit/Shared/WTFArgumentCoders.serialization.in");
+  assert.ok(identifiers.includes("template: struct WebKit::WebTransportSessionIdentifierType"));
+  assert.ok(identifiers.includes("class WTF::AtomicObjectIdentifier"));
+  assert.ok(identifiers.includes("uint64_t toUInt64()"));
+});
