@@ -17,7 +17,7 @@ index c7f30b878fac4ebd29c128ec895c9f28c491aeb7..00000000000000000000000000000000
 +#import <WebKit/WKWebViewPrivateForTesting.h>
  #import <WebKit/WKWebsiteDataStorePrivate.h>
  #import <WebKit/_WKInternalDebugFeature.h>
-@@ -1313,2 +1316,145 @@
+@@ -1313,2 +1316,141 @@
  }
 +static NSString *initializeWebTransportSessionScript(uint16_t port, uint64_t pageProxyIdentifier, uint64_t sessionIdentifier)
 +{
