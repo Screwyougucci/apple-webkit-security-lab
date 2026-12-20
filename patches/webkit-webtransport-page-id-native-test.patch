@@ -2,7 +2,7 @@ diff --git a/Tools/TestWebKitAPI/Tests/WebKit/WKWebView/WebTransport.mm b/Tools/
 index c7f30b878fac4ebd29c128ec895c9f28c491aeb7..0000000000000000000000000000000000000000 100644
 --- a/Tools/TestWebKitAPI/Tests/WebKit/WKWebView/WebTransport.mm
 +++ b/Tools/TestWebKitAPI/Tests/WebKit/WKWebView/WebTransport.mm
-@@ -35,7 +35,8 @@
+@@ -35,5 +35,6 @@
  #import "Helpers/cocoa/SiteIsolationUtilities.h"
 +#import "Helpers/cocoa/SiteIsolationTestUtilities.h"
  #import "Helpers/cocoa/TestNavigationDelegate.h"
@@ -16,7 +16,7 @@ index c7f30b878fac4ebd29c128ec895c9f28c491aeb7..00000000000000000000000000000000
 +#import <WebKit/WKWebViewPrivateForTesting.h>
  #import <WebKit/WKWebsiteDataStorePrivate.h>
  #import <WebKit/_WKInternalDebugFeature.h>
-@@ -1313,2 +1313,145 @@
+@@ -1313,2 +1315,145 @@
  }
 +static NSString *initializeWebTransportSessionScript(uint16_t port, uint64_t pageProxyIdentifier, uint64_t sessionIdentifier)
 +{
