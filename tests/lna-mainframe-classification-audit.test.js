@@ -168,14 +168,23 @@ test("the allowed-first-party gate checks only the registrable domain, not schem
   assert.doesNotMatch(domainOverload, /protocol\(\)|port\(\)|Site\s*\{/);
 });
 
-test("redirect responses are rechecked using the original-request main-frame exemption", { skip: !root }, () => {
-  const loader = source("Source/WebKit/NetworkProcess/NetworkResourceLoader.cpp");
+test("redirected responses re-enter LNA checking while the exemption uses the original request", { skip: !root }, () => {
+  const networkLoad = source("Source/WebKit/NetworkProcess/NetworkLoad.cpp");
   const redirect = functionBody(
-    loader,
-    "void NetworkResourceLoader::didFinishWithRedirectResponse("
+    networkLoad,
+    "void NetworkLoad::willPerformHTTPRedirection("
   );
-  assert.match(redirect, /didReceiveResponse\s*\(\s*WTF::move\(redirectResponse\)/);
+  assert.match(redirect, /m_currentRequest\s*=\s*request/);
+  assert.match(redirect, /client->willSendRedirectedRequest/);
+  assert.match(redirect, /updateRequest\(protectedThis->m_currentRequest,\s*newRequest\)/);
 
+  const notify = functionBody(
+    networkLoad,
+    "void NetworkLoad::notifyDidReceiveResponse("
+  );
+  assert.match(notify, /client->didReceiveResponse/);
+
+  const loader = source("Source/WebKit/NetworkProcess/NetworkResourceLoader.cpp");
   const receive = functionBody(
     loader,
     "void NetworkResourceLoader::didReceiveResponse("
@@ -194,6 +203,7 @@ test("redirect responses are rechecked using the original-request main-frame exe
   assert.match(earlyReturn, /originalRequest\(\)\.firstPartyForCookies\(\)/);
   assert.doesNotMatch(earlyReturn, /currentURL|request\.url\(\)/);
 });
+
 
 test("an empty frame-ancestor list makes the parent-origin CORP context absent", { skip: !root }, () => {
   const parameters = source("Source/WebKit/NetworkProcess/NetworkResourceLoadParameters.cpp");
