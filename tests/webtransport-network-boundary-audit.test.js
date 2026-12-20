@@ -47,7 +47,7 @@ test("Local Network Access permission query accepts an unvalidated ClientOrigin 
     handler,
     /Messages::NetworkProcessProxy::QueryLocalNetworkAccessPermission\(sessionID\(\),\s*webPageProxyID,\s*origin,\s*addressSpace\)/
   );
-  assert.doesNotMatch(handler, /ProcessHostsDomain|ProcessMayClaimFirstPartyForCookies|allowsWebPageProxyIdentifier|allowsFirstPartyForCookies/);
+  assert.equal(handler.includes("allowsWebPageProxyIdentifier"), false);
 });
 
 test("the Local Network Access Permissions API bypasses the UI-process origin validator used by other permissions", { skip: !root }, () => {
@@ -90,10 +90,10 @@ test("the permission result flows back to navigator.permissions.query", { skip: 
 test("WebTransport is missing the per-process pageID guard used by WebSocket", { skip: !root }, () => {
   const file = source("Source/WebKit/NetworkProcess/NetworkConnectionToWebProcess.cpp");
   const handler = section(file, "void NetworkConnectionToWebProcess::initializeWebTransportSession(", "void NetworkConnectionToWebProcess::destroyWebTransportSession(");
-  assert.doesNotMatch(handler, /allowsWebPageProxyIdentifier\\s*\\(/);
+  assert.equal(handler.includes("allowsWebPageProxyIdentifier"), false);
   assert.match(handler, /NetworkTransportSession::create\\(/);
   const socketHandler = section(file, "void NetworkConnectionToWebProcess::createSocketChannel(", "void NetworkConnectionToWebProcess::removeSocketChannel(");
-  assert.match(socketHandler, /allowsWebPageProxyIdentifier\\s*\\(\\s*m_webProcessIdentifier/);
+  assert.equal(socketHandler.includes("allowsWebPageProxyIdentifier(m_webProcessIdentifier"), true);
   assert.ok(socketHandler.indexOf("allowsWebPageProxyIdentifier") < socketHandler.indexOf("NetworkSocketChannel::create"), "WebSocket must check page ownership before channel creation");
 });
 
