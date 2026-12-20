@@ -65,6 +65,8 @@ jobs:
             Source/WebKit/UIProcess/WebsiteData/WebsiteDataStore.cpp \
             Source/WebKit/UIProcess/WebsiteData/WebsiteDataStore.h \
             Source/WebKit/UIProcess/WebPageProxy.cpp \
+            Source/WebKit/UIProcess/API/Cocoa/WKWebViewPrivate.h \
+            Source/WebKit/UIProcess/API/Cocoa/WKWebViewPrivateForTesting.h \
             Source/WebKit/UIProcess/WebPermissionControllerProxy.cpp \
             Source/WebKit/UIProcess/WebProcessProxy.cpp \
             Source/WebKit/WebProcess/Network/WebTransportSession.cpp \
