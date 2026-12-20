@@ -96,7 +96,7 @@ index c7f30b878fac4ebd29c128ec895c9f28c491aeb7..00000000000000000000000000000000
 +    uint16_t pageServerPort = pageServer.port();
 +
 +    auto [victimView, victimDelegate] = siteIsolatedViewAndDelegate(victimConfiguration);
-+    victimDelegate.get().didReceiveAuthenticationChallenge = ^(WKWebView *webView, NSURLAuthenticationChallenge *challenge, void (^completionHandler)(NSURLSessionAuthChallengeDisposition, NSURLCredential *)) {
++    victimDelegate.get().didReceiveAuthenticationChallenge = ^(WKWebView *, NSURLAuthenticationChallenge *challenge, void (^completionHandler)(NSURLSessionAuthChallengeDisposition, NSURLCredential *)) {
 +        if (challenge.protectionSpace.port == pageServerPort) {
 +            completionHandler(NSURLSessionAuthChallengeUseCredential, [NSURLCredential credentialForTrust:challenge.protectionSpace.serverTrust]);
 +            return;
