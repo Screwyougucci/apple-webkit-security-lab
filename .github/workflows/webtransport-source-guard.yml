@@ -54,6 +54,11 @@ jobs:
             Source/WebKit/NetworkProcess/NetworkValidationProcedures.h \
             Source/WebKit/NetworkProcess/NetworkResourceLoader.cpp \
             Source/WebKit/NetworkProcess/webtransport/cocoa/NetworkTransportSessionCocoa.mm \
+            Source/WebKit/NetworkProcess/webtransport/WebTransport.serialization.in \
+            Source/WebKit/NetworkProcess/webtransport/NetworkTransportSession.h \
+            Source/WebKit/Shared/WTFArgumentCoders.serialization.in \
+            Source/WebCore/Modules/webtransport/WebTransportOptions.h \
+            Source/WebCore/page/ClientOrigin.h \
             Source/WebKit/Shared/WebCoreArgumentCoders.serialization.in \
             Source/WebKit/UIProcess/Network/NetworkProcessProxy.cpp \
             Source/WebKit/UIProcess/WebsiteData/WebsiteDataStore.cpp \
