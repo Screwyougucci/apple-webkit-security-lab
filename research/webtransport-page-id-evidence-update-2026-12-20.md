@@ -55,9 +55,13 @@ The live main message wraps ClientOrigin in IPC::Untrusted, and the receiver cur
 
 The strongest next experiment combines the existing site-isolation/CoreIPC foreign-page-ID pattern with the existing WKWebView WebTransport server-trust fixture. Use a local HTTP/3 endpoint, a valid foreign page ID, and empty serverCertificateHashes. Test the attacker's own page ID first, then the victim's. Record session creation, CONNECT, and which page's navigation delegate receives the server-trust challenge.
 
-The exact generated CoreIPC typeInfo serialization forms for WebTransportSessionIdentifier, WebTransportOptions, additionalHeaders, and Untrusted<ClientOrigin> have not been confirmed in a built TestWebKitAPI runtime. Do not guess the payload or call serialization rejection a negative exploit result. No native TestWebKitAPI run has happened yet.
+Source-level serializer definitions now narrow the payload requirements: `WebTransportSessionIdentifier` is an `AtomicObjectIdentifier` represented through a 64-bit `toUInt64()` field; `WebTransportOptions` has a defined field list and default values; `ClientOrigin` has two non-null `SecurityOriginData` fields; and `SecurityOriginData` is a variant between a tuple (protocol, host, optional port) and an opaque-origin identifier. The CoreIPC helper shows the accepted general serialization forms for variants, optionals, vectors, key-value pairs, and `IPC::Untrusted`.
 
-Latest GitHub Actions source workflow: https://github.com/Screwyougucci/apple-webkit-security-lab/actions/workflows/webtransport-source-guard.yml
+A non-sending runtime metadata probe was added at `tests/webtransport-coreipc-typeinfo-probe.js`. Once loaded in a built TestWebKitAPI WKWebView after `coreipc.js`, it reports generated argument definitions, struct typeInfo, enum values, and object-identifier registrations. The native test should first use those generated definitions to run `ArgumentSerializer.serializeArguments` as a serialization-only preflight; only a successful preflight should be followed by the IPC send. Do not count a preflight/serialization failure as receiver-side rejection.
+
+The native test plan includes the intended call shape and constraints. The exact generated `typeInfo`/enum values still need to be observed in a built TestWebKitAPI runtime, and the end-to-end native test has not been run.
+
+Latest GitHub Actions source workflow: https://github.com/Screwyougucci/apple-webkit-security-lab/actions/runs/50656940926 (hosted macOS 15; 44 source assertions passed across the audit suites, plus one expected-red missing-guard assertion).
 
 The source workflow's passing assertions establish current source structure and reusable test prerequisites only. They do not build WebKit or demonstrate challenge delivery to a foreign WKWebView.
 
