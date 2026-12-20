@@ -45,19 +45,29 @@ test("site-isolation fixture enables CoreIPC testing only on the attacker view",
   assert.ok(test.includes("_setEnabled:YES forFeature:feature"));
 });
 
-test("current InitializeWebTransportSession IPC declaration has five expected arguments", () => {
+test("current InitializeWebTransportSession IPC declaration has six expected arguments", () => {
   const messages = source("Source/WebKit/NetworkProcess/NetworkConnectionToWebProcess.messages.in");
   const declaration = section(messages, "InitializeWebTransportSession(", "DestroyWebTransportSession(");
   for (const field of [
     "WebTransportSessionIdentifier identifier",
     "URL url",
     "struct WebCore::WebTransportOptions options",
+    "Vector<KeyValuePair<String, String>> additionalHeaders",
     "WebKit::WebPageProxyIdentifier pageID",
-    "WebCore::ClientOrigin clientOrigin",
+    "IPC::Untrusted<WebCore::ClientOrigin> clientOrigin",
   ]) assert.ok(declaration.includes(field), "Missing IPC argument: " + field);
   assert.ok(declaration.includes("optional<WebCore::WebTransportConnectionInfo> connectionInfo"));
-  assert.equal(declaration.includes("additionalHeaders"), false);
-  assert.equal(declaration.includes("IPC::Untrusted"), false);
+});
+
+test("WebTransport handler currently extracts ClientOrigin with NeedsReview", () => {
+  const handler = source("Source/WebKit/NetworkProcess/NetworkConnectionToWebProcess.cpp");
+  const start = handler.indexOf("void NetworkConnectionToWebProcess::initializeWebTransportSession(");
+  const end = handler.indexOf("void NetworkConnectionToWebProcess::destroyWebTransportSession(", start);
+  assert.notEqual(start, -1);
+  assert.notEqual(end, -1);
+  const body = handler.slice(start, end);
+  assert.ok(body.includes("IPC::Untrusted<WebCore::ClientOrigin>&& untrustedClientOrigin"));
+  assert.ok(body.includes("unsafeExtractWithoutValidation(IPC::UnvalidatedReason::NeedsReview)"));
 });
 
 test("CoreIPC supports asynchronous message replies and WebPageProxyIdentifier serialization", () => {
