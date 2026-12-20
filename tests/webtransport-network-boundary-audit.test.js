@@ -127,7 +127,7 @@ test("WebTransport server-trust challenge forwards the IPC pageID into UI-proces
   );
   assert.match(
     serverTrust,
-    /authenticationManager\(\)->didReceiveAuthenticationChallenge\([^;]*pageID,\s*&clientOrigin\.topOrigin/
+    /authenticationManager\\(\\)\\)->didReceiveAuthenticationChallenge\([^;]*pageID,\s*&clientOrigin\.topOrigin/
   );
 
   const authentication = source("Source/WebKit/NetworkProcess/Authentication/AuthenticationManager.cpp");
