@@ -241,30 +241,30 @@ WebKit's official testing guide describes TestWebKitAPI as its API/unit-test sui
 
 ### Latest source-audit CI — current WebKit main
 
-Workflow run: https://github.com/Screwyougucci/apple-webkit-security-lab/actions/runs/50656605623
+Workflow run: https://github.com/Screwyougucci/apple-webkit-security-lab/actions/runs/50656940926
 
 The hosted macOS 15 runner cloned the current WebKit `main` source files selected by the workflow and completed successfully. The exact outcomes were:
 
 - Local Network Access permission-query source suite: **8 passed, 0 failed**.
-- WebTransport/network-boundary source suite: **13 passed, 0 failed**.
+- WebTransport/network-boundary source suite: **14 passed, 0 failed**.
 - WebTransport native-harness and IPC-schema feasibility suite: **9 passed, 0 failed**.
 - WebTransport desired-behavior guard against unpatched source: **1 passed, 1 expected failure**. The expected failure is `WebTransport IPC authorizes pageID before creating a session`; the passing assertion confirms the CONNECT Origin source path.
 - Local Network Access mainframe-classification suite: **13 passed, 0 failed**.
 
-That is **43 passing static source assertions**, plus one expected-red page-ID guard. The workflow is green because its baseline step requires the missing authorization assertion to fail on current upstream source. This is a reproducible source audit, not native WebKit runtime evidence.
+That is **44 passing static source assertions**, plus one expected-red page-ID guard. The workflow is green because its baseline step requires the missing authorization assertion to fail on current upstream source. This is a reproducible source audit, not native WebKit runtime evidence.
 
-The serializer feasibility checks now confirm from upstream source that:
+The serializer feasibility checks and the additional TLS-verifier assertion now confirm from upstream source that:
 
 - `WebTransportOptions` has a defined serialized field list and defaults (`allowPooling=false`, `requireUnreliable=false`, empty certificate hashes/protocols, default congestion control).
 - `ClientOrigin` contains two `SecurityOriginData` values, and the generated serialization schema requires both origins to be non-null.
 - `WebTransportSessionIdentifier` is an `AtomicObjectIdentifier` with a `uint64_t` serializer.
 - CoreIPC supports `IPC::Untrusted` unwrapping, `Variant` selection, optional values, vectors, key-value pairs, and structured argument serialization.
 
-These details narrow the native test's serialization problem, but they do not prove that a complete `InitializeWebTransportSession` payload has been accepted by a running WebKit process. The precise `SecurityOriginData` variant payload and enum metadata still need to be inspected in the built TestWebKitAPI runtime (or validated by a runtime serializer probe).
+These details narrow the native test's serialization problem, but they do not prove that a complete `InitializeWebTransportSession` payload has been accepted by a running WebKit process. The precise `SecurityOriginData` variant payload and enum metadata still need to be observed in the built TestWebKitAPI runtime. A non-sending metadata probe is available at [webtransport-coreipc-typeinfo-probe.js](../tests/webtransport-coreipc-typeinfo-probe.js); it has not been run inside native WebKit.
 
 ### Native test status
 
-The native test plan combines the existing `WebTransportServer` server-trust fixture with the existing site-isolation/CoreIPC forged-page-ID fixture. In the regular server-trust branch, use empty `serverCertificateHashes`; WebKit's existing `WebTransport, ClientBidirectional` test already demonstrates that a plain `new WebTransport(url)` reaches a server-trust navigation-delegate challenge against the local server fixture.
+The native test plan combines the existing `WebTransportServer` server-trust fixture with the existing site-isolation/CoreIPC forged-page-ID fixture, and the Cocoa TLS verifier source check confirms that the IPC page ID is captured through to challenge handling without another allow-list check. In the regular server-trust branch, use empty `serverCertificateHashes`; WebKit's existing `WebTransport, ClientBidirectional` test already demonstrates that a plain `new WebTransport(url)` reaches a server-trust navigation-delegate challenge against the local server fixture.
 
 No native TestWebKitAPI test has been added to upstream WebKit or executed in CI. The current GitHub workflow does not compile WebKit, send `InitializeWebTransportSession` at runtime, start an HTTP/3 endpoint, or observe which WKWebView delegate receives a challenge.
 
