@@ -78,3 +78,11 @@ test("server fixture exposes a session-level ready/failure wait", { skip: !sourc
   const networkConnection = webkitSource("Tools/TestWebKitAPI/Helpers/cocoa/NetworkConnection.h");
   assert.ok(networkConnection.includes("Awaitable<void> awaitableFailure()"));
 });
+test("native regression fixture avoids TCP-only HTTPS proxies and matches the attacker origin", () => {
+  assert.ok(patch.includes("HTTPServer::Protocol::Https)"));
+  assert.ok(patch.includes("WKWebsiteDataStore nonPersistentDataStore"));
+  assert.equal(patch.includes("httpsProxyConfiguration"), false);
+  assert.ok(patch.includes("https://localhost:%u/attacker"));
+  assert.ok(patch.includes("const clientOriginPort = %u;"));
+  assert.ok(patch.includes("host: { stringCopy: 'localhost' }, port: { optionalValue: clientOriginPort }"));
+});
