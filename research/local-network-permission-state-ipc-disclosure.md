@@ -61,6 +61,21 @@ Consequently, a compromised WebContent process may be able to forge the origin p
 
 **Impact calibration:** this is an origin-scoped privacy / permission-state disclosure candidate. It is not currently supported as high or critical severity. A real report would need to show a cross-process, cross-origin state disclosure in a native test and establish whether the returned state is considered security-sensitive under WebKit's threat model.
 
+## Negative-control audit: actual LNA enforcement is separate
+
+The NetworkProcess request-enforcement path was also traced in `NetworkResourceLoader::checkLocalNetworkAccess`:
+
+- It reconstructs the effective client and top origins from the request parameters and, for main-resource navigations, the navigation requester.
+- It retrieves the frame's recorded LNA metadata via `localNetworkAccessFrameRecord`.
+- It requires that the frame record's origin match the claimed source origin. If it does not, the source origin is replaced with an opaque origin.
+- It verifies the top-level domain against `NetworkProcess::allowsFirstPartyForCookies` for the requesting WebContent process.
+- It calls `WebCore::checkLocalNetworkAccess` to calculate the policy requirement.
+- Only then does it call `networkSession->requestLocalNetworkAccessPermission` with the reconstructed `ClientOrigin`.
+
+This is an important impact limit: the forged-origin permission *query* described above does not feed the actual LNA request authorization path. We found no source evidence that this query lets the compromised renderer turn a forged `Granted` result into permission to contact a local or loopback address. The supported impact remains disclosure of a stored permission state, not an access-control bypass.
+
+A new source-audit check in `tests/local-network-permission-query-audit.test.js` verifies these independent safeguards in the current loader implementation. This remains source-structure evidence, not a runtime exploit test.
+
 ## Why the test is unusually feasible
 
 WebKit already has both halves of the required native test harness:
@@ -134,8 +149,8 @@ Public searches cannot rule out undisclosed, private, or embargoed reports. The 
 
 ## GitHub Actions source-audit result
 
-The hosted macOS workflow completed successfully twice: run #3 tested 13 assertions on commit a33c0a6a6ba6209f58265b8edc003fc60daf8580, and run #4 re-tested the same 13 assertions plus the CoreIPC dynamic-message exposure check on commit 1a6226e52ddcd9b706c880ae372d1fb63afd9eb2, both on macos-15-arm64 (macOS 15.8.3). The log shows:
-- Local Network Access IPC audit: 7 passed, 0 failed, 0 skipped.
+The hosted macOS workflow completed successfully in runs #3, #4 and #7: run #3 tested 13 assertions on commit a33c0a6a6ba6209f58265b8edc003fc60daf8580, and run #4 re-tested the same 13 assertions plus the CoreIPC dynamic-message exposure check on commit 1a6226e52ddcd9b706c880ae372d1fb63afd9eb2, both on macos-15-arm64 (macOS 15.8.3). The log shows:
+- Local Network Access IPC audit: 7 passed, 0 failed, 0 skipped in runs #3/#4; run #7 rechecked those plus the new enforcement-path negative control.
 - WebTransport / page-ID source audit: 6 passed, 0 failed, 0 skipped.
 
 [Open run #3](https://github.com/Screwyougucci/apple-webkit-security-lab/actions/runs/50570159639) and [run #4](https://github.com/Screwyougucci/apple-webkit-security-lab/actions/runs/50570345396).
