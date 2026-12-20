@@ -227,3 +227,21 @@ Result: **39 passed, 0 failed** across four Node test commands (8 + 13 + 5 + 13)
 This is a meaningful test-preparation milestone, but it is not yet the requested end-to-end native regression test. In particular, the generated CoreIPC type metadata for `SecurityOriginData`, `WebTransportSessionIdentifier`, and `WebTransportOptions` must be confirmed in a built TestWebKitAPI runtime before supplying an argument object. A guessed IPC payload could fail serialization locally and would not test the vulnerable receiver. The next implementation step is a diagnostic native test that inspects those generated type descriptions, then the two-process challenge-routing test.
 
 WebKit's official testing guide describes TestWebKitAPI as its API/unit-test suite and `Tools/Scripts/run-api-tests` as its runner; the GitHub workflow in this lab does not invoke that suite or compile WebKit. See https://docs.webkit.org/Build%20%26%20Debug/Tests.html.
+
+
+### Security regression sentinel is now exercised against the baseline
+
+The workflow now also runs `tests/webtransport-origin-ipc-guard.test.js` against current WebKit main as an **expected-red baseline sentinel**. The CI shell step requires exactly one passing assertion and two failing security assertions; if the baseline unexpectedly passes or the failure count changes, the workflow fails.
+
+Run:
+https://github.com/Screwyougucci/apple-webkit-security-lab/actions/runs/50581730956
+
+Observed:
+- Source-audit suites: 8 + 13 + 5 + 13 = **39 passing assertions, 0 failures**.
+- Desired-behavior security guard: **1 pass, 2 expected failures**.
+- The passing check confirms the existing CONNECT Origin dataflow.
+- The two expected failures identify the missing receiver-side ClientOrigin validation and missing per-process page-ID authorization before WebTransport session creation.
+
+The overall GitHub workflow is green because the baseline sentinel explicitly verifies that those two checks fail on the unpatched source. This is stronger than merely having dormant regression assertions: CI now proves the guard detects both missing checks. Once a fix is applied to the audited source, the sentinel must be changed to require all three security-guard tests to pass instead of expecting two failures.
+
+This still does not substitute for a native WebKit runtime test. The native fixture plan remains in `tests/native-webtransport-page-id-challenge-routing.md`.
