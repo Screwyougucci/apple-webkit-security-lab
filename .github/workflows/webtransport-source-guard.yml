@@ -76,4 +76,17 @@ jobs:
           node --test tests/local-network-permission-query-audit.test.js
           node --test tests/webtransport-network-boundary-audit.test.js
           node --test tests/webtransport-native-harness-audit.test.js
+          # Baseline sentinel: the two security assertions must fail on the
+          # currently audited WebKit source until the receiver-side fix lands.
+          set +e
+          node --test tests/webtransport-origin-ipc-guard.test.js > "$RUNNER_TEMP/webtransport-guard-baseline.log" 2>&1
+          guard_status=$?
+          set -e
+          cat "$RUNNER_TEMP/webtransport-guard-baseline.log"
+          if [ "$guard_status" -eq 0 ]; then
+            echo "Expected the unpatched WebKit source to fail the security guard."
+            exit 1
+          fi
+          grep -q "# pass 1" "$RUNNER_TEMP/webtransport-guard-baseline.log"
+          grep -q "# fail 2" "$RUNNER_TEMP/webtransport-guard-baseline.log"
           node --test tests/lna-mainframe-classification-audit.test.js
