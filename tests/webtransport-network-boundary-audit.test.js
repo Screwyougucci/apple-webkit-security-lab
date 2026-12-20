@@ -165,3 +165,92 @@ test("WebTransport server-trust challenge forwards the IPC pageID into UI-proces
   );
   assert.match(pageHandler, /m_navigationClient->didReceiveAuthenticationChallenge\(\*this/);
 });
+
+
+test("authentication challenge fallback requires a top origin when pageID lookup misses", { skip: !root }, () => {
+  const ui = source("Source/WebKit/UIProcess/Network/NetworkProcessProxy.cpp");
+  const route = section(
+    ui,
+    "void NetworkProcessProxy::didReceiveAuthenticationChallenge(",
+    "void NetworkProcessProxy::requestLocalNetworkAccessPermission("
+  );
+
+  const directLookup = route.indexOf("WebProcessProxy::webPage(pageID)");
+  const topOriginCheck = route.indexOf("if (!topOrigin)");
+  const fallback = route.indexOf("WebPageProxy::forMostVisibleWebPageIfAny(sessionID, *topOrigin");
+  assert.ok(directLookup >= 0, "Expected direct page-ID lookup");
+  assert.ok(topOriginCheck > directLookup, "Missing pageID must be handled before fallback origin validation");
+  assert.ok(fallback > topOriginCheck, "Origin-based fallback must occur only after topOrigin is confirmed");
+  assert.match(route, /completeChallenge\(AuthenticationChallengeDisposition::RejectProtectionSpaceAndContinue\)/);
+});
+
+test("authentication challenge fallback is constrained to matching session and current page origin", { skip: !root }, () => {
+  const process = source("Source/WebKit/UIProcess/WebProcessProxy.cpp");
+  const pages = section(
+    process,
+    "void WebProcessProxy::forWebPagesWithOrigin(",
+    "void WebProcessProxy::addAllowedFirstPartyForCookies("
+  );
+
+  assert.match(pages, /page->sessionID\(\)\s*!=\s*sessionID/);
+  assert.match(pages, /SecurityOriginData::fromURLWithoutStrictOpaqueness/);
+  assert.match(pages, /!=\s*origin/);
+  assert.match(pages, /callback\(page\)/);
+
+  const page = source("Source/WebKit/UIProcess/WebPageProxy.cpp");
+  const chooser = section(
+    page,
+    "void WebPageProxy::forMostVisibleWebPageIfAny(",
+    "Ref<WebPageProxy> WebPageProxy::create("
+  );
+  assert.match(chooser, /page\.mainFrame\(\)/);
+  assert.match(chooser, /page\.isViewVisible\(\)/);
+  assert.match(chooser, /page\.isViewFocused\(\)/);
+});
+
+test("the page-ID authorization helper is scoped to the sending process", { skip: !root }, () => {
+  const network = source("Source/WebKit/NetworkProcess/NetworkProcess.cpp");
+  const helper = section(
+    network,
+    "bool NetworkProcess::allowsWebPageProxyIdentifier(",
+    "void NetworkProcess::authorizeDownloadForWebProcess("
+  );
+
+  assert.match(helper, /m_allowedWebPageProxyIdentifiers\.find\(processIdentifier\)/);
+  assert.match(helper, /iterator->value\.contains\(\*pageID\)/);
+  assert.match(helper, /if \(!pageID\)\s*return true/);
+
+  const handlerFile = source("Source/WebKit/NetworkProcess/NetworkConnectionToWebProcess.cpp");
+  const webTransport = section(
+    handlerFile,
+    "void NetworkConnectionToWebProcess::initializeWebTransportSession(",
+    "void NetworkConnectionToWebProcess::destroyWebTransportSession("
+  );
+  assert.match(webTransport, /WebPageProxyIdentifier&& pageID/);
+  assert.doesNotMatch(webTransport, /allowsWebPageProxyIdentifier/);
+});
+
+test("foreign valid pageID takes the direct lookup path before origin-based fallback", { skip: !root }, () => {
+  const ui = source("Source/WebKit/UIProcess/Network/NetworkProcessProxy.cpp");
+  const route = section(
+    ui,
+    "void NetworkProcessProxy::didReceiveAuthenticationChallenge(",
+    "void NetworkProcessProxy::requestLocalNetworkAccessPermission("
+  );
+
+  const directLookup = route.indexOf("if (RefPtr page = WebProcessProxy::webPage(pageID))");
+  const directDispatch = route.indexOf("page->didReceiveAuthenticationChallengeProxy");
+  const fallback = route.indexOf("WebPageProxy::forMostVisibleWebPageIfAny");
+  assert.ok(directLookup >= 0 && directDispatch > directLookup);
+  assert.ok(fallback > directDispatch, "Fallback is reached only when direct page lookup fails");
+  assert.match(route, /page->didReceiveAuthenticationChallengeProxy/);
+
+  const process = source("Source/WebKit/UIProcess/WebProcessProxy.cpp");
+  const lookup = section(
+    process,
+    "WebPageProxy* WebProcessProxy::webPage(WebPageProxyIdentifier pageID)",
+    "WebPageProxy* WebProcessProxy::webPage(PageIdentifier pageID)"
+  );
+  assert.match(lookup, /return globalPageMap\(\)\.get\(pageID\)/);
+  assert.doesNotMatch(lookup, /m_processIdentifier|isAssociatedWithPage|allowsWebPageProxyIdentifier/);
+});
