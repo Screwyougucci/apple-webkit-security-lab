@@ -139,7 +139,7 @@ index c7f30b878fac4ebd29c128ec895c9f28c491aeb7..00000000000000000000000000000000
 +    });
 +    sendInitialize(ownPageServer.port(), attackerPageProxyIdentifier, 900001);
 +    EXPECT_TRUE(attackerReceivedChallenge);
-+    EXPECT_TRUE(ownServerReceivedConnection);
++    EXPECT_TRUE(ownServerAcceptedSession);
 +    EXPECT_FALSE(victimReceivedChallenge);
 +
 +    attackerReceivedChallenge = false;
@@ -159,7 +159,7 @@ index c7f30b878fac4ebd29c128ec895c9f28c491aeb7..00000000000000000000000000000000
 +    sendInitialize(foreignPageServer.port(), victimPageProxyIdentifier, 900002);
 +    EXPECT_FALSE(victimReceivedChallenge);
 +    EXPECT_FALSE(attackerReceivedChallenge);
-+    EXPECT_FALSE(foreignServerReceivedConnection);
++    EXPECT_FALSE(foreignServerAcceptedSession);
 +}
 +
  } // namespace TestWebKitAPI
