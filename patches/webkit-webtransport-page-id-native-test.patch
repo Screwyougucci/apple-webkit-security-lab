@@ -2,25 +2,22 @@ diff --git a/Tools/TestWebKitAPI/Tests/WebKit/WKWebView/WebTransport.mm b/Tools/
 index c7f30b878fac4ebd29c128ec895c9f28c491aeb7..0000000000000000000000000000000000000000 100644
 --- a/Tools/TestWebKitAPI/Tests/WebKit/WKWebView/WebTransport.mm
 +++ b/Tools/TestWebKitAPI/Tests/WebKit/WKWebView/WebTransport.mm
-@@
- #import "Helpers/cocoa/HTTPServer/TestCertificates.h"
+@@ -35,7 +35,8 @@
  #import "Helpers/cocoa/SiteIsolationUtilities.h"
 +#import "Helpers/cocoa/SiteIsolationTestUtilities.h"
  #import "Helpers/cocoa/TestNavigationDelegate.h"
  #import "Helpers/cocoa/TestUIDelegate.h"
  #import "Helpers/cocoa/TestWKWebView.h"
-@@
+ #import "Helpers/cocoa/WebTransportServer.h"
+@@ -42,5 +43,6 @@
+ #import <Network/Network.h>
  #import <WebKit/WKPreferencesPrivate.h>
  #import <WebKit/WKWebViewConfigurationPrivate.h>
 +#import <WebKit/WKWebViewPrivateForTesting.h>
  #import <WebKit/WKWebsiteDataStorePrivate.h>
-@@
- TEST(WebTransport, Proxies)
- {
-@@
-     }
+ #import <WebKit/_WKInternalDebugFeature.h>
+@@ -1313,2 +1313,145 @@
  }
-+
 +static NSString *initializeWebTransportSessionScript(uint16_t port, uint64_t pageProxyIdentifier, uint64_t sessionIdentifier)
 +{
 +    return [NSString stringWithFormat:@""
@@ -28,45 +25,30 @@ index c7f30b878fac4ebd29c128ec895c9f28c491aeb7..00000000000000000000000000000000
 +        "const definition = Object.values(CoreIPC.messageByName).find(message =>"
 +        "    message.className === 'NetworkConnectionToWebProcess'"
 +        "    && message.functionName === 'InitializeWebTransportSession');"
-+        "if (!definition)"
-+        "    throw new Error('InitializeWebTransportSession metadata is missing');"
-+        // AtomicObjectIdentifier is encoded as a uint64_t. CoreIPC currently adds some
-+        // private identifier types through fix-ups; add this one explicitly if needed.
++        "if (!definition) throw new Error('InitializeWebTransportSession metadata is missing');"
 +        "if (!CoreIPC.objectIdentifiers.includes('WebKit::WebTransportSessionIdentifier'))"
 +        "    CoreIPC.objectIdentifiers.push('WebKit::WebTransportSessionIdentifier');"
 +        "const congestion = CoreIPC.enumInfo['WebCore::WebTransportCongestionControl'];"
 +        "if (!congestion || !congestion.validValues || !congestion.validValues.length)"
 +        "    throw new Error('WebTransportCongestionControl metadata is missing');"
-+        "const originData = { data: {"
-+        "    variantType: 'WebCore::SecurityOriginData::Tuple',"
-+        "    variant: { protocol: { stringCopy: 'https' }, host: { stringCopy: 'attacker.example' }, port: {} }"
-+        "} };"
++        "const originData = { data: { variantType: 'WebCore::SecurityOriginData::Tuple',"
++        "    variant: { protocol: { stringCopy: 'https' }, host: { stringCopy: 'attacker.example' }, port: {} } } };"
 +        "const identifier = BigInt('%llu');"
-+        "const arguments = {"
++        "const messageArguments = {"
 +        "    identifier,"
 +        "    url: { stringCopy: 'https://127.0.0.1:%u/' },"
-+        "    options: {"
-+        "        allowPooling: false,"
-+        "        requireUnreliable: false,"
-+        "        serverCertificateHashes: [],"
++        "    options: { allowPooling: false, requireUnreliable: false, serverCertificateHashes: [],"
 +        "        congestionControl: congestion.validValues[0],"
 +        "        anticipatedConcurrentIncomingUnidirectionalStreams: {},"
-+        "        anticipatedConcurrentIncomingBidirectionalStreams: {},"
-+        "        protocols: [],"
-+        "        datagramsReadableType: {}"
-+        "    },"
-+        "    additionalHeaders: [],"
-+        "    pageID: BigInt('%llu'),"
++        "        anticipatedConcurrentIncomingBidirectionalStreams: {}, protocols: [], datagramsReadableType: {} },"
++        "    additionalHeaders: [], pageID: BigInt('%llu'),"
 +        "    clientOrigin: { topOrigin: originData, clientOrigin: originData }"
 +        "};"
-+        // Do not treat a local serializer error as a rejection by the NetworkProcess.
-+        "ArgumentSerializer.serializeArguments(definition.arguments, arguments);"
++        "ArgumentSerializer.serializeArguments(definition.arguments, messageArguments);"
 +        "const reply = await Promise.race(["
-+        "    new Promise(resolve => CoreIPC.Networking.NetworkConnectionToWebProcess.InitializeWebTransportSession(0, arguments, resolve)),"
-+        "    new Promise(resolve => setTimeout(() => resolve('timeout'), 10000))"
-+        "]);"
-+        "if (reply === 'timeout')"
-+        "    return 'timeout';"
++        "    new Promise(resolve => CoreIPC.Networking.NetworkConnectionToWebProcess.InitializeWebTransportSession(0, messageArguments, resolve)),"
++        "    new Promise(resolve => setTimeout(() => resolve('timeout'), 10000))]);"
++        "if (reply === 'timeout') return 'timeout';"
 +        "CoreIPC.Networking.NetworkConnectionToWebProcess.DestroyWebTransportSession(0, { identifier });"
 +        "return 'reply';",
 +        static_cast<unsigned long long>(sessionIdentifier),
@@ -120,16 +102,20 @@ index c7f30b878fac4ebd29c128ec895c9f28c491aeb7..00000000000000000000000000000000
 +
 +    __block bool attackerReceivedChallenge = false;
 +    __block bool victimReceivedChallenge = false;
++    __block uint16_t expectedChallengePort = 0;
 +    attackerDelegate.get().didReceiveAuthenticationChallenge = ^(WKWebView *, NSURLAuthenticationChallenge *challenge, void (^completionHandler)(NSURLSessionAuthChallengeDisposition, NSURLCredential *)) {
++        validateChallenge(challenge, expectedChallengePort);
 +        attackerReceivedChallenge = true;
 +        completionHandler(NSURLSessionAuthChallengeUseCredential, [NSURLCredential credentialForTrust:challenge.protectionSpace.serverTrust]);
 +    };
 +    victimDelegate.get().didReceiveAuthenticationChallenge = ^(WKWebView *, NSURLAuthenticationChallenge *challenge, void (^completionHandler)(NSURLSessionAuthChallengeDisposition, NSURLCredential *)) {
++        validateChallenge(challenge, expectedChallengePort);
 +        victimReceivedChallenge = true;
 +        completionHandler(NSURLSessionAuthChallengeUseCredential, [NSURLCredential credentialForTrust:challenge.protectionSpace.serverTrust]);
 +    };
 +
 +    auto sendInitialize = [&](uint16_t port, uint64_t pageProxyIdentifier, uint64_t sessionIdentifier) {
++        expectedChallengePort = port;
 +        NSString *script = initializeWebTransportSessionScript(port, pageProxyIdentifier, sessionIdentifier);
 +        __block bool completed = false;
 +        __block RetainPtr<NSString> scriptResult;
@@ -158,10 +144,10 @@ index c7f30b878fac4ebd29c128ec895c9f28c491aeb7..00000000000000000000000000000000
 +    attackerReceivedChallenge = false;
 +    victimReceivedChallenge = false;
 +
-+    // Security case: a compromised attacker renderer supplies the victim's real page ID.
-+    // On an unpatched build, this should reproduce the suspected cross-page challenge route
-+    // and make the EXPECT_FALSE below fail. After the receiver-side allow-list guard lands,
-+    // the request should be rejected before the NetworkTransportSession is created.
++    // Security case: the attacker process supplies the victim's valid page ID.
++    // On the unpatched baseline, the victim delegate is expected to receive this
++    // challenge and the EXPECT_FALSE below should fail. The receiver-side fix should
++    // reject the IPC before creating a NetworkTransportSession.
 +    bool foreignServerReceivedConnection = false;
 +    WebTransportServer foreignPageServer([&](ConnectionGroup group) -> ConnectionTask {
 +        auto connection = co_await group.receiveIncomingConnection();
@@ -174,6 +160,5 @@ index c7f30b878fac4ebd29c128ec895c9f28c491aeb7..00000000000000000000000000000000
 +    EXPECT_FALSE(attackerReceivedChallenge);
 +    EXPECT_FALSE(foreignServerReceivedConnection);
 +}
- 
++
  } // namespace TestWebKitAPI
-*** End Patch
