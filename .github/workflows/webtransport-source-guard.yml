@@ -6,7 +6,8 @@ on:
     branches:
       - audit/webtransport-origin-ipc-guard
     paths:
-      - "tests/webtransport-network-boundary-audit.test.js"
+      - "tests/**-audit.test.js"
+      - "tests/webtransport-origin-ipc-guard.test.js"
       - ".github/workflows/webtransport-source-guard.yml"
 
 permissions:
@@ -14,8 +15,8 @@ permissions:
 
 jobs:
   source-audit:
-    # macos-14 was retired; macos-15 is a currently supported hosted runner.
-    # This job inspects source only; it does not build WebKit or prove exploitability.
+    # macos-14 has been retired. This hosted runner is used for source inspection;
+    # it does not build WebKit or prove exploitability.
     runs-on: macos-15
     timeout-minutes: 20
     steps:
@@ -33,12 +34,15 @@ jobs:
           git clone --filter=blob:none --no-checkout --depth 1 https://github.com/WebKit/WebKit.git "$RUNNER_TEMP/WebKit"
           git -C "$RUNNER_TEMP/WebKit" sparse-checkout init --no-cone
           git -C "$RUNNER_TEMP/WebKit" sparse-checkout set \
+            Source/WebCore/Modules/fetch/IPAddressSpace.h \
+            Source/WebCore/Modules/permissions/PermissionState.h \
             Source/WebCore/Modules/permissions/Permissions.cpp \
             Source/WebKit/NetworkProcess/Authentication/AuthenticationManager.cpp \
             Source/WebKit/NetworkProcess/NetworkConnectionToWebProcess.cpp \
             Source/WebKit/NetworkProcess/NetworkConnectionToWebProcess.messages.in \
             Source/WebKit/NetworkProcess/NetworkValidationProcedures.h \
             Source/WebKit/NetworkProcess/webtransport/cocoa/NetworkTransportSessionCocoa.mm \
+            Source/WebKit/Shared/WebCoreArgumentCoders.serialization.in \
             Source/WebKit/UIProcess/Network/NetworkProcessProxy.cpp \
             Source/WebKit/UIProcess/WebsiteData/WebsiteDataStore.cpp \
             Source/WebKit/UIProcess/WebsiteData/WebsiteDataStore.h \
@@ -47,11 +51,15 @@ jobs:
             Source/WebKit/UIProcess/WebProcessProxy.cpp \
             Source/WebKit/WebProcess/Network/WebTransportSession.cpp \
             Source/WebKit/WebProcess/WebCoreSupport/WebPermissionController.cpp \
+            Tools/TestWebKitAPI/Resources/cocoa/coreipc.js \
+            Tools/TestWebKitAPI/Tests/WebKit/WKWebView/LocalNetworkAccessTests.mm \
             Tools/TestWebKitAPI/Tests/WebKit/WKWebView/SiteIsolationNavigation.mm \
             Tools/TestWebKitAPI/Tests/WebKit/WKWebView/WebTransport.mm
           git -C "$RUNNER_TEMP/WebKit" checkout
 
-      - name: Run source-boundary audit
+      - name: Run source-boundary audit tests
         env:
           WEBKIT_SOURCE_DIR: ${{ runner.temp }}/WebKit
-        run: node --test tests/webtransport-network-boundary-audit.test.js
+        run: |
+          node --test tests/local-network-permission-query-audit.test.js
+          node --test tests/webtransport-network-boundary-audit.test.js
