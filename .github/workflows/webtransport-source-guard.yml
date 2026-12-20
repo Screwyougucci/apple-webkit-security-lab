@@ -7,6 +7,7 @@ on:
       - audit/webtransport-origin-ipc-guard
     paths:
       - "tests/**"
+      - "patches/**"
       - "tests/webtransport-origin-ipc-guard.test.js"
       - ".github/workflows/webtransport-source-guard.yml"
 
@@ -69,6 +70,10 @@ jobs:
             Source/WebKit/WebProcess/Network/WebTransportSession.cpp \
             Source/WebKit/WebProcess/WebCoreSupport/WebPermissionController.cpp \
             Tools/TestWebKitAPI/Resources/cocoa/coreipc.js \
+            Tools/TestWebKitAPI/Helpers/cocoa/SiteIsolationTestUtilities.h \
+            Tools/TestWebKitAPI/Helpers/cocoa/SiteIsolationTestUtilities.mm \
+            Tools/TestWebKitAPI/Helpers/cocoa/TestNavigationDelegate.h \
+            Tools/TestWebKitAPI/Helpers/cocoa/WebTransportServer.h \
             Tools/TestWebKitAPI/Tests/WebKit/WKWebView/LocalNetworkAccessTests.mm \
             Tools/TestWebKitAPI/Tests/WebKit/WKWebView/SiteIsolationNavigation.mm \
             Tools/TestWebKitAPI/Tests/WebKit/WKWebView/WebTransport.mm
@@ -81,6 +86,7 @@ jobs:
           node --test tests/local-network-permission-query-audit.test.js
           node --test tests/webtransport-network-boundary-audit.test.js
           node --test tests/webtransport-native-harness-audit.test.js
+          node --test tests/webtransport-native-regression-patch-audit.test.js
           # Baseline sentinel: the page-ID authorization assertion must fail
           # on current WebKit source until the receiver-side fix lands.
           set +e
