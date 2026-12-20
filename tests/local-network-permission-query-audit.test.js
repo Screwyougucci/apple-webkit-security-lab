@@ -126,10 +126,10 @@ test("CoreIPC serializer supports the exact optional and SecurityOriginData shap
   assert.match(coreIPC, /for\s*\(const\s*\[key,\s*value\]\s*of\s*Object\.entries\(this\.messages\)\)/);
   assert.ok(coreIPC.includes("case 'IPC::Untrusted':"));
   assert.ok(coreIPC.includes("return ArgumentSerializer.serializeArgument({type: innerType, name: argumentDefinition.name}, argument)"));
-  assert.match(coreIPC, /static serializeOptional\\(innerType, argument\\)/);
-  assert.match(coreIPC, /if \\(Object\\.hasOwn\\(argument,\\s*"optionalValue"\\)\\)/);
-  assert.match(coreIPC, /static serializeVariant\\(innerType, argument\\)/);
-  assert.match(coreIPC, /static parseOptional\\(buffer, position, innerType\\)/);
+  assert.ok(coreIPC.includes("static serializeOptional(innerType, argument)"));
+  assert.ok(coreIPC.includes('if (Object.hasOwn(argument, "optionalValue"))'));
+  assert.ok(coreIPC.includes("static serializeVariant(innerType, argument)"));
+  assert.ok(coreIPC.includes("static parseOptional(buffer, position, innerType)"));
   assert.ok(coreIPC.includes("return [newPosition, {optionalValue: optionalValue}]"));
   assert.match(coreIPC, /static serializeType\(argumentDefinition, argument\)/);
 
