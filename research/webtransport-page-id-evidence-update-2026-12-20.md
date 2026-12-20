@@ -70,3 +70,12 @@ The source workflow's passing assertions establish current source structure and 
 The necessary starting condition is a compromised WebContent process or equivalent capability to send forged IPC. Ordinary page JavaScript has not been shown to expose arbitrary page IDs. The potential impact is cross-page delivery of a WebTransport server-trust challenge (UI confusion / wrong navigation-client routing). No account takeover, credential theft, client-certificate disclosure, or RCE has been demonstrated.
 
 The general page-ID impersonation class is already documented and WebKit has guarded multiple IPC endpoints. The WebTransport omission is a specific endpoint gap and may merit upstream review, but novelty cannot be guaranteed without checking private Bugzilla/Radar records and non-public reports.
+## Native regression test implementation update
+
+A concrete TestWebKitAPI patch now exists at `patches/webkit-webtransport-page-id-native-test.patch`. It combines WebKit's cross-process page-ID test pattern with the existing local WebTransport server-trust fixture. It uses a direct HTTPS page host with `127.0.0.1` and `localhost` origins rather than the HTTPS proxy fixture, because WebKit's WebTransport Cocoa backend refuses to create sessions when only TCP proxy configurations are present.
+
+The test script performs a CoreIPC serializer preflight, uses the attacker's real `ClientOrigin` including the local page-server port, runs an own-page-ID positive control, then submits the victim's actual page ID. The intended vulnerable-baseline observation is that the victim delegate receives the attacker's server-trust challenge. The patched expected behavior is rejection before session creation.
+
+Static CI for the direct-HTTPS patch passed 51 source assertions, with one expected-red page-ID authorization check: https://github.com/Screwyougucci/apple-webkit-security-lab/actions/runs/50660855365.
+
+The native workflow initially built only the TestWebKitAPI scheme, which failed in generated-header setup because `generate-platform-args` was absent from the build products. The workflow now builds the normal WebKit framework/developer headers first, then runs `build-api-tests`, then the named API test. The latest bootstrap-corrected run is https://github.com/Screwyougucci/apple-webkit-security-lab/actions/runs/50661148830; at the time of this note its macOS runner is still checking out WebKit. No native compile or runtime reproduction has yet succeeded.
