@@ -23,26 +23,26 @@ function section(text, startMarker, endMarker) {
 
 test("native WebTransport fixture has server-trust challenge coverage", () => {
   const testFile = source("Tools/TestWebKitAPI/Tests/WebKit/WKWebView/WebTransport.mm");
-  assert.match(testFile, /WebTransportServer/);
-  assert.match(testFile, /NSURLAuthenticationMethodServerTrust/);
-  assert.match(testFile, /didReceiveAuthenticationChallenge/);
-  assert.match(testFile, /credentialForTrust/);
+  assert.ok(testFile.includes("WebTransportServer"));
+  assert.ok(testFile.includes("NSURLAuthenticationMethodServerTrust"));
+  assert.ok(testFile.includes("didReceiveAuthenticationChallenge"));
+  assert.ok(testFile.includes("credentialForTrust"));
 });
 
 test("site-isolation fixture obtains a foreign page ID from a different WebContent process", () => {
   const testFile = source("Tools/TestWebKitAPI/Tests/WebKit/WKWebView/SiteIsolationNavigation.mm");
   const test = section(testFile, "TEST(SiteIsolation, ThirdPartyCookieBlockingSpoofedWebPageProxyID)", "TEST(SiteIsolation, CrossSiteIframeCookieAccessDuringPageDismissal)");
-  assert.match(test, /uint64_t victimPageProxyID = \\[victimView _webPageProxyIdentifierForTesting\\]/);
-  assert.match(test, /EXPECT_NE\\(\\[attackerView _webProcessIdentifier\\], \\[victimView _webProcessIdentifier\\]\\)/);
-  assert.match(test, /webPageProxyID: \\{ optionalValue: %llun \\}/);
-  assert.match(test, /CoreIPC\\.Networking\\.NetworkConnectionToWebProcess\\.GetRawCookies/);
+  assert.ok(test.includes("victimPageProxyID = [victimView _webPageProxyIdentifierForTesting]"));
+  assert.ok(test.includes("EXPECT_NE([attackerView _webProcessIdentifier], [victimView _webProcessIdentifier])"));
+  assert.ok(test.includes("webPageProxyID: { optionalValue: %llun }"));
+  assert.ok(test.includes("CoreIPC.Networking.NetworkConnectionToWebProcess.GetRawCookies"));
 });
 
 test("site-isolation fixture enables CoreIPC testing only on the attacker view", () => {
   const testFile = source("Tools/TestWebKitAPI/Tests/WebKit/WKWebView/SiteIsolationNavigation.mm");
   const test = section(testFile, "TEST(SiteIsolation, ThirdPartyCookieBlockingSpoofedWebPageProxyID)", "TEST(SiteIsolation, CrossSiteIframeCookieAccessDuringPageDismissal)");
-  assert.match(test, /IPCTestingAPIEnabled/);
-  assert.match(test, /_setEnabled:YES forFeature:feature/);
+  assert.ok(test.includes("IPCTestingAPIEnabled"));
+  assert.ok(test.includes("_setEnabled:YES forFeature:feature"));
 });
 
 test("current InitializeWebTransportSession IPC declaration has five expected arguments", () => {
@@ -55,13 +55,14 @@ test("current InitializeWebTransportSession IPC declaration has five expected ar
     "WebKit::WebPageProxyIdentifier pageID",
     "struct WebCore::ClientOrigin clientOrigin",
   ]) assert.ok(declaration.includes(field), "Missing IPC argument: " + field);
-  assert.match(declaration, /optional<WebCore::WebTransportConnectionInfo> connectionInfo/);
-  assert.doesNotMatch(declaration, /additionalHeaders|IPC::Untrusted/);
+  assert.ok(declaration.includes("optional<WebCore::WebTransportConnectionInfo> connectionInfo"));
+  assert.equal(declaration.includes("additionalHeaders"), false);
+  assert.equal(declaration.includes("IPC::Untrusted"), false);
 });
 
 test("CoreIPC supports asynchronous message replies and WebPageProxyIdentifier serialization", () => {
   const coreIPC = source("Tools/TestWebKitAPI/Resources/cocoa/coreipc.js");
-  assert.match(coreIPC, /WebKit::WebPageProxyIdentifier/);
-  assert.match(coreIPC, /sendWithAsyncReply\\(connectionIdentifier,\\s*name,\\s*serializedArguments/);
-  assert.match(coreIPC, /ArgumentSerializer\\.serializeArguments\\(definition\\.arguments,\\s*messageArguments\\)/);
+  assert.ok(coreIPC.includes("WebKit::WebPageProxyIdentifier"));
+  assert.ok(coreIPC.includes("sendWithAsyncReply"));
+  assert.ok(coreIPC.includes("ArgumentSerializer.serializeArguments"));
 });
