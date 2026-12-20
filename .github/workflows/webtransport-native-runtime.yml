@@ -14,10 +14,9 @@ permissions:
 
 jobs:
   native-webtransport:
-    # This builds WebKit from source and runs one TestWebKitAPI case.
-    # A source-audit pass is not a substitute for this job.
-    # The patch uses direct loopback HTTPS origins, no TCP-only proxy, and the TestWebKitAPI-only Xcode scheme.
-    runs-on: macos-15
+    # Current WebKit's third-party build flags require a newer Clang than Xcode 16.4.
+    # Use the GitHub-hosted macOS 26 image, which ships Xcode 26.
+    runs-on: macos-26
     timeout-minutes: 360
     steps:
       - name: Check out the research lab
