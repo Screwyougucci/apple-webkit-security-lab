@@ -1,5 +1,15 @@
 # WebTransport ClientOrigin IPC validation — behavior matrix and evidence
 
+## Investigation update (2026-12-20): page-ID authorization is the primary focused lead
+
+The ClientOrigin `NeedsReview` extraction documented below remains a separate source-review concern. The stronger focused security lead is the independent `WebPageProxyIdentifier` authorization gap in `initializeWebTransportSession`: current WebKit `main` accepts a page ID supplied by the sending WebContent process and passes it to `NetworkTransportSession::create` without calling `allowsWebPageProxyIdentifier(m_webProcessIdentifier, pageID)`. The adjacent WebSocket `createSocketChannel` handler performs this process-scoped allow-list check and drops foreign IDs before creating its channel.
+
+The current live GitHub `main` IPC declaration has **six** arguments: session identifier, URL, `WebTransportOptions`, additional headers, page ID, and `IPC::Untrusted<ClientOrigin>`. Earlier research that used a stale Gitiles snapshot with five arguments is corrected; do not rely on that older signature.
+
+The WebTransport Cocoa server-trust path can forward the supplied page ID to `AuthenticationManager`; the UI process resolves it through the global page map and delivers the challenge to that page's navigation client when a page is found. A valid foreign page ID could therefore cause cross-page server-trust challenge routing if this IPC reaches session creation. This is still a runtime hypothesis, not a demonstrated exploit.
+
+See the focused source chain and impact limits in [the page-ID evidence update](webtransport-page-id-evidence-update-2026-12-20.md) and the native experiment design in [the native challenge-routing test plan](../tests/native-webtransport-page-id-challenge-routing.md).
+
 ## Current verdict (2026-12-19)
 
 **Status: source-confirmed validation gap; runtime exploitability not established.**
@@ -229,19 +239,37 @@ This is a meaningful test-preparation milestone, but it is not yet the requested
 WebKit's official testing guide describes TestWebKitAPI as its API/unit-test suite and `Tools/Scripts/run-api-tests` as its runner; the GitHub workflow in this lab does not invoke that suite or compile WebKit. See https://docs.webkit.org/Build%20%26%20Debug/Tests.html.
 
 
-### Security regression sentinel is now exercised against the baseline
+### Latest source-audit CI — current WebKit main
 
-The workflow now also runs `tests/webtransport-origin-ipc-guard.test.js` against current WebKit main as an **expected-red baseline sentinel**. The CI shell step requires exactly one passing assertion and two failing security assertions; if the baseline unexpectedly passes or the failure count changes, the workflow fails.
+Workflow run: https://github.com/Screwyougucci/apple-webkit-security-lab/actions/runs/50656605623
 
-Run:
-https://github.com/Screwyougucci/apple-webkit-security-lab/actions/runs/50581730956
+The hosted macOS 15 runner cloned the current WebKit `main` source files selected by the workflow and completed successfully. The exact outcomes were:
 
-Observed:
-- Source-audit suites: 8 + 13 + 5 + 13 = **39 passing assertions, 0 failures**.
-- Desired-behavior security guard: **1 pass, 2 expected failures**.
-- The passing check confirms the existing CONNECT Origin dataflow.
-- The two expected failures identify the missing receiver-side ClientOrigin validation and missing per-process page-ID authorization before WebTransport session creation.
+- Local Network Access permission-query source suite: **8 passed, 0 failed**.
+- WebTransport/network-boundary source suite: **13 passed, 0 failed**.
+- WebTransport native-harness and IPC-schema feasibility suite: **9 passed, 0 failed**.
+- WebTransport desired-behavior guard against unpatched source: **1 passed, 1 expected failure**. The expected failure is `WebTransport IPC authorizes pageID before creating a session`; the passing assertion confirms the CONNECT Origin source path.
+- Local Network Access mainframe-classification suite: **13 passed, 0 failed**.
 
-The overall GitHub workflow is green because the baseline sentinel explicitly verifies that those two checks fail on the unpatched source. This is stronger than merely having dormant regression assertions: CI now proves the guard detects both missing checks. Once a fix is applied to the audited source, the sentinel must be changed to require all three security-guard tests to pass instead of expecting two failures.
+That is **43 passing static source assertions**, plus one expected-red page-ID guard. The workflow is green because its baseline step requires the missing authorization assertion to fail on current upstream source. This is a reproducible source audit, not native WebKit runtime evidence.
 
-This still does not substitute for a native WebKit runtime test. The native fixture plan remains in `tests/native-webtransport-page-id-challenge-routing.md`.
+The serializer feasibility checks now confirm from upstream source that:
+
+- `WebTransportOptions` has a defined serialized field list and defaults (`allowPooling=false`, `requireUnreliable=false`, empty certificate hashes/protocols, default congestion control).
+- `ClientOrigin` contains two `SecurityOriginData` values, and the generated serialization schema requires both origins to be non-null.
+- `WebTransportSessionIdentifier` is an `AtomicObjectIdentifier` with a `uint64_t` serializer.
+- CoreIPC supports `IPC::Untrusted` unwrapping, `Variant` selection, optional values, vectors, key-value pairs, and structured argument serialization.
+
+These details narrow the native test's serialization problem, but they do not prove that a complete `InitializeWebTransportSession` payload has been accepted by a running WebKit process. The precise `SecurityOriginData` variant payload and enum metadata still need to be inspected in the built TestWebKitAPI runtime (or validated by a runtime serializer probe).
+
+### Native test status
+
+The native test plan combines the existing `WebTransportServer` server-trust fixture with the existing site-isolation/CoreIPC forged-page-ID fixture. In the regular server-trust branch, use empty `serverCertificateHashes`; WebKit's existing `WebTransport, ClientBidirectional` test already demonstrates that a plain `new WebTransport(url)` reaches a server-trust navigation-delegate challenge against the local server fixture.
+
+No native TestWebKitAPI test has been added to upstream WebKit or executed in CI. The current GitHub workflow does not compile WebKit, send `InitializeWebTransportSession` at runtime, start an HTTP/3 endpoint, or observe which WKWebView delegate receives a challenge.
+
+### Impact and novelty limits
+
+The prerequisite remains a compromised WebContent process or equivalent ability to send forged IPC. Ordinary website JavaScript has not been shown to obtain or submit arbitrary page IDs. The potential impact is cross-page routing/UI confusion involving a WebTransport server-trust challenge. There is no evidence of account takeover, credential theft, client-certificate disclosure, or remote code execution.
+
+The general page-ID impersonation class is already public and WebKit has added allow-list checks to several endpoints. The specific WebTransport initializer omission is a candidate for upstream review, but novelty cannot be guaranteed without checking non-public Bugzilla/Radar records.
