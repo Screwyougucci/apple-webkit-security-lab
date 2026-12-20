@@ -48,3 +48,28 @@ test("unified diff hunk line counts are internally consistent", () => {
     assert.equal(newCount, starts[h].newCount, `Wrong new line count in hunk ${h + 1}`);
   }
 });
+
+const sourceRoot = process.env.WEBKIT_SOURCE_DIR;
+
+function webkitSource(relativePath) {
+  assert.ok(sourceRoot, "Set WEBKIT_SOURCE_DIR to a WebKit checkout");
+  return fs.readFileSync(path.join(sourceRoot, relativePath), "utf8");
+}
+
+test("native test uses real WebKit helper and private API declarations", { skip: !sourceRoot }, () => {
+  const helpers = webkitSource("Tools/TestWebKitAPI/Helpers/cocoa/SiteIsolationTestUtilities.h");
+  assert.ok(helpers.includes("void setFeatureEnabled(WKWebViewConfiguration"));
+  assert.ok(helpers.includes("siteIsolatedViewAndDelegate(RetainPtr<WKWebViewConfiguration>"));
+
+  const delegate = webkitSource("Tools/TestWebKitAPI/Helpers/cocoa/TestNavigationDelegate.h");
+  assert.ok(delegate.includes("didReceiveAuthenticationChallenge"));
+
+  const webTransportServer = webkitSource("Tools/TestWebKitAPI/Helpers/cocoa/WebTransportServer.h");
+  assert.ok(webTransportServer.includes("WebTransportServer(Function<ConnectionTask(ConnectionGroup)>&&"));
+
+  const privateWebView = webkitSource("Source/WebKit/UIProcess/API/Cocoa/WKWebViewPrivate.h");
+  assert.ok(privateWebView.includes("_webProcessIdentifier"));
+
+  const testingWebView = webkitSource("Source/WebKit/UIProcess/API/Cocoa/WKWebViewPrivateForTesting.h");
+  assert.ok(testingWebView.includes("_webPageProxyIdentifierForTesting"));
+});
