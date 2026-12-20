@@ -55,10 +55,20 @@ test("WebTransport IPC authorizes pageID before forwarding it", { skip: !root },
     file,
     "void NetworkConnectionToWebProcess::initializeWebTransportSession("
   );
-  assert.match(
-    body,
-    /allowsWebPageProxyIdentifier\s*\(\s*m_webProcessIdentifier\s*,\s*pageID\s*\)/,
+  const authorization = body.indexOf(
+    "allowsWebPageProxyIdentifier(m_webProcessIdentifier, pageID)"
+  );
+  const sessionCreation = body.indexOf("NetworkTransportSession::create(");
+
+  assert.notEqual(
+    authorization,
+    -1,
     "WebTransport pageID must be checked against the sending process allow-list"
+  );
+  assert.notEqual(sessionCreation, -1, "Expected WebTransport session creation");
+  assert.ok(
+    authorization < sessionCreation,
+    "pageID authorization must happen before session creation or any later challenge routing"
   );
 });
 
