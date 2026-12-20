@@ -117,7 +117,7 @@ const reply = await new Promise(resolve =>
 );
 ~~~
 
-The CoreIPC call has not been run. In particular, the generated reply object's exact JS shape must be confirmed in the native test. The payload is derived from WebKit's current serializer definitions, not claimed as a tested PoC.
+The CoreIPC call has not been run. The current coreipc.js parser indicates that the reply is unwrapped as `reply.state.optionalValue`, where the nested value is the numeric PermissionState enum (0=Granted, 1=Denied, 2=Prompt). This is source-derived from `ArgumentParser.parseOptional` and `untypeResult`, not confirmed in a live TestWebKitAPI execution. The payload is derived from WebKit's current serializer definitions, not claimed as a tested PoC.
 
 ## Novelty screening
 
@@ -127,17 +127,18 @@ Public source search found the feature implementation and its expected semantics
 - [WebKit change f83ad9](https://commits.webkit.org/321658@main) explains that queries are answered in the networking process where the permission decision is enforced and that the stored key is the full origin pair plus address space.
 - [WebKit change 2917d6](https://github.com/WebKit/WebKit/commit/2917d6c16d9c986306a567222dda3ef72e2a1ddb) introduced the embedder prompt and UI-process storage path.
 - WebKit's public September 2026 page-ID allow-list fix establishes that a compromised WebContent process supplying another page's identifier is a threat they defend against. The LNA query uses an optional page ID but appears to trust the origin before checking it.
+- [WebKit change 315884@main](https://results.webkit.org/commit?id=315884%40main&repository_id=webkit) (June 26, 2026) fixed four UI-process trust-boundary cases where a compromised WebContent process could spoof another site's origin and cause a privileged service to apply the wrong site's permission/authorization decision. It re-derived origins from UI-owned committed-frame state. This is strong prior art for the *bug class*, but the LNA `QueryLocalNetworkAccessPermission` message is a separate NetworkProcess/UIProcess path and still needs exact overlap screening. The public [WebKit Weekly analysis](https://webkitweekly.com/report/2026-W25/commits/5ca4d87ac7) describes the same threat model and test-only IPC manipulation technique.
 - [WebKit Bug 326144](https://bugs.webkit.org/show_bug.cgi?id=326144) and [draft PR 76950](https://github.com/WebKit/WebKit/pull/76950) are adjacent prior art: they address routing an LNA navigation prompt to the initiating page and validating the initiator frame against the claimed origin. The draft's change is on the *request/prompt* path; the candidate here is the separate *permission-state query* path, which returns an existing map entry before looking up pageID or validating ClientOrigin. Treat this as overlap requiring careful reviewer screening, not as proof that the query disclosure is already known.
 
 Public searches cannot rule out undisclosed, private, or embargoed reports. The feature bug and its implementation are known prior art; only the distinct forged-origin state disclosure remains a candidate.
 
 ## GitHub Actions source-audit result
 
-The hosted macOS workflow completed successfully for commit a33c0a6a6ba6209f58265b8edc003fc60daf8580 on a macos-15-arm64 runner (macOS 15.8.3). The log shows:
+The hosted macOS workflow completed successfully twice: run #3 tested 13 assertions on commit a33c0a6a6ba6209f58265b8edc003fc60daf8580, and run #4 re-tested the same 13 assertions plus the CoreIPC dynamic-message exposure check on commit 1a6226e52ddcd9b706c880ae372d1fb63afd9eb2, both on macos-15-arm64 (macOS 15.8.3). The log shows:
 - Local Network Access IPC audit: 7 passed, 0 failed, 0 skipped.
 - WebTransport / page-ID source audit: 6 passed, 0 failed, 0 skipped.
 
-[Open the GitHub Actions run](https://github.com/Screwyougucci/apple-webkit-security-lab/actions/runs/50570159639).
+[Open run #3](https://github.com/Screwyougucci/apple-webkit-security-lab/actions/runs/50570159639) and [run #4](https://github.com/Screwyougucci/apple-webkit-security-lab/actions/runs/50570345396).
 
 These are source-structure checks against a shallow checkout of WebKit main. The workflow did not build or launch WebKit, run TestWebKitAPI, send the forged CoreIPC message, or observe a permission-state reply. Thus the source evidence is independently repeatable in CI, but the cross-process disclosure remains runtime-unverified.
 
