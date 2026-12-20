@@ -2,6 +2,7 @@
  * Feasibility guard for a native WebTransport page-ID challenge-routing test.
  * This verifies the upstream fixtures and IPC test hooks exist; it does not
  * execute WebKit or claim the challenge is misrouted at runtime.
+ * The separate guard suite is expected to fail twice on the vulnerable baseline.
  */
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
