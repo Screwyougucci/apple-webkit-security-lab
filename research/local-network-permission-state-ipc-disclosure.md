@@ -1,0 +1,135 @@
+# Local Network Access permission-state IPC disclosure
+
+**Research status:** source-confirmed trust-boundary gap; no runtime reproduction yet.  
+**Potential impact:** disclosure of another origin's recorded Local Network Access permission state to a compromised WebContent process in the same website-data-store session. This does not grant Local Network Access or disclose device/network contents.
+
+## Executive finding
+
+The WebContent-to-NetworkProcess message QueryLocalNetworkAccessPermission accepts an optional WebPageProxyIdentifier and an IPC::Untrusted<WebCore::ClientOrigin>. Its handler extracts the origin with unsafeExtractWithoutValidation(NeedsReview) and forwards the caller-supplied origin to the UI process without checking that the sending WebContent process is authorized to claim those origins.
+
+The UI-process WebsiteDataStore::queryLocalNetworkAccessPermission first looks up the exact (ClientOrigin, IPAddressSpace) key in its recorded-permission map. If it finds a record, it immediately returns that permission state. Only after a cache miss does it look up the optional page ID and require clientOrigin == topOrigin before asking the embedder.
+
+Consequently, a compromised WebContent process may be able to forge the origin pair for a different site and query an existing recorded permission state. On the cache-hit path, the attacker need not supply a page ID at all. The response is a small enum (Granted, Denied, or Prompt) and is returned to the caller.
+
+## Source trace
+
+1. **IPC declaration** — Source/WebKit/NetworkProcess/NetworkConnectionToWebProcess.messages.in declares:
+   ~~~cpp
+   QueryLocalNetworkAccessPermission(
+       std::optional<WebKit::WebPageProxyIdentifier> webPageProxyID,
+       struct IPC::Untrusted<WebCore::ClientOrigin> origin,
+       enum:uint8_t WebCore::IPAddressSpace addressSpace)
+       -> (enum:uint8_t std::optional<WebCore::PermissionState> state)
+   ~~~
+
+2. **NetworkProcess receiver** — Source/WebKit/NetworkProcess/NetworkConnectionToWebProcess.cpp:
+   ~~~cpp
+   auto origin = WTF::move(untrustedOrigin)
+       .unsafeExtractWithoutValidation(IPC::UnvalidatedReason::NeedsReview);
+   protect(NetworkProcess::singleton().parentProcessConnection())->sendWithAsyncReply(
+       Messages::NetworkProcessProxy::QueryLocalNetworkAccessPermission(
+           sessionID(), webPageProxyID, origin, addressSpace),
+       WTF::move(completion));
+   ~~~
+   No ProcessHostsDomain, ProcessMayClaimFirstPartyForCookies, or page-ID allow-list check occurs in this handler.
+
+3. **WebContent caller** — Source/WebKit/WebProcess/WebCoreSupport/WebPermissionController.cpp intercepts PermissionName::LocalNetwork and LoopbackNetwork and sends this message directly to the NetworkProcess. The ordinary UI-process permission query path instead uses WebPermissionControllerProxy::query, which validates the untrusted origin with ProcessCommittedClientOrigin { m_process.get() }. The Local Network Access branch does not use that validator.
+
+4. **UI-process forwarding** — NetworkProcessProxy::queryLocalNetworkAccessPermission resolves the WebsiteDataStore from the IPC connection's sessionID and forwards the received origin, optional page ID and address space.
+
+5. **Early-return ordering** — WebsiteDataStore::queryLocalNetworkAccessPermission currently checks the stored map before resolving the page ID:
+   ~~~cpp
+   if (auto permission = m_localNetworkAccessPermissions.getOptional(
+           LocalNetworkAccessPermissionKey { origin, addressSpace }))
+       return completionHandler(*permission);
+
+   RefPtr page = pageID ? WebProcessProxy::webPage(*pageID) : nullptr;
+   if (!page || origin.clientOrigin != origin.topOrigin)
+       return completionHandler(WebCore::PermissionState::Prompt);
+   ~~~
+   The map key is explicitly std::pair<WebCore::ClientOrigin, WebCore::IPAddressSpace>. The comment in WebsiteDataStore.h says the full origin pair prevents a grant from following the same origin when embedded in an unrelated site. Because the cache lookup uses attacker-supplied ClientOrigin before any ownership or origin check, the map partitioning does not by itself protect this IPC boundary.
+
+6. **Response to script** — Permissions.cpp maps the local-network and loopback-network descriptors and resolves a PermissionStatus with the returned state. The normal query therefore exposes the state to JavaScript; the direct CoreIPC call would expose the IPC reply to the compromised WebContent process.
+
+## Preconditions and limits
+
+- The attacker must already control or have compromised a WebContent process sufficiently to issue a forged internal IPC message. This is **not** a website-only JavaScript exploit.
+- The victim and attacker pages must use the same WebsiteDataStore / profile session, because the permission map is scoped to that store.
+- A matching recorded decision must already exist for the exact topOrigin, clientOrigin, and address-space tuple.
+- The disclosure is limited to permission state. It does not grant access, bypass the Local Network Access enforcement check, read local-network responses, or reveal which device was reached.
+- The current source does not demonstrate that the query IPC can be invoked from a stock, uncompromised page. The proof-of-concept must use WebKit's TestWebKitAPI CoreIPC testing facility to simulate a compromised renderer.
+
+**Impact calibration:** this is an origin-scoped privacy / permission-state disclosure candidate. It is not currently supported as high or critical severity. A real report would need to show a cross-process, cross-origin state disclosure in a native test and establish whether the returned state is considered security-sensitive under WebKit's threat model.
+
+## Why the test is unusually feasible
+
+WebKit already has both halves of the required native test harness:
+
+- Tools/TestWebKitAPI/Tests/WebKit/WKWebView/LocalNetworkAccessTests.mm seeds a permission decision by making a controlled public-to-loopback fetch and answering the UI delegate prompt. Its recordedLoopbackPermission() helper reads the result through navigator.permissions.query({ name: 'loopback-network' }).
+- Tools/TestWebKitAPI/Tests/WebKit/WKWebView/SiteIsolationNavigation.mm, test ThirdPartyCookieBlockingSpoofedWebPageProxyID, creates victim and attacker WKWebViews in distinct WebContent processes, shares the victim's website data store with the attacker view, enables IPCTestingAPIEnabled, loads coreipc.js, and sends a forged NetworkProcess IPC message.
+
+The source definitions also provide the CoreIPC serialization format:
+- ClientOrigin has topOrigin and clientOrigin.
+- SecurityOriginData serializes its data field as a variant whose tuple contains protocol, host, and optional port.
+- std::optional uses { } to encode no value in coreipc.js.
+- IPAddressSpace values are Public = 0, Local = 1, Loopback = 2, Unknown = 3.
+- PermissionState values are Granted = 0, Denied = 1, Prompt = 2.
+
+## Proposed controlled native test
+
+Use only synthetic test origins and WebKit's in-process HTTP test servers.
+
+1. Create a victim WKWebView with Local Network Access enabled. Configure its page-server port as Public using the existing test address-space override helper. Use a separate loopback target server.
+2. Have the victim page fetch the target and grant the loopback prompt with WKPermissionDecisionGrant. Confirm that its own navigator.permissions.query({name:'loopback-network'}) returns granted.
+3. Copy the victim configuration / website data store into an attacker WKWebView, enable site isolation and IPCTestingAPI, then navigate it to a different synthetic site. Assert that victim and attacker use different WebContent process identifiers.
+4. From the attacker view, issue QueryLocalNetworkAccessPermission with:
+   - no page ID (webPageProxyID: {});
+   - both topOrigin and clientOrigin set to the victim's exact origin tuple;
+   - addressSpace: 2 (IPAddressSpace::Loopback).
+5. Compare the direct IPC reply against controls:
+   - attacker origin + loopback: expected prompt / no stored decision;
+   - victim origin + loopback from victim's ordinary Permissions API: expected granted;
+   - forged victim origin + loopback from attacker CoreIPC: current source predicts granted;
+   - after revoking the victim permission, repeat and expect no disclosure of the former grant.
+
+An indicative CoreIPC payload shape, to be validated inside TestWebKitAPI, is:
+
+~~~javascript
+const CoreIPC = new CoreIPCClass();
+const victim = new URL(victimOrigin);
+const encodedOrigin = {
+    data: {
+        variantType: "WebCore::SecurityOriginData::Tuple",
+        variant: {
+            protocol: victim.protocol.slice(0, -1),
+            host: victim.hostname,
+            port: victim.port ? { optionalValue: Number(victim.port) } : { },
+        },
+    },
+};
+
+const reply = await new Promise(resolve =>
+    CoreIPC.Networking.NetworkConnectionToWebProcess.QueryLocalNetworkAccessPermission(0, {
+        webPageProxyID: { }, // absent std::optional<WebPageProxyIdentifier>
+        origin: { topOrigin: encodedOrigin, clientOrigin: encodedOrigin },
+        addressSpace: 2, // IPAddressSpace::Loopback
+    }, resolve)
+);
+~~~
+
+The CoreIPC call has not been run. In particular, the generated reply object's exact JS shape must be confirmed in the native test. The payload is derived from WebKit's current serializer definitions, not claimed as a tested PoC.
+
+## Novelty screening
+
+Public source search found the feature implementation and its expected semantics, but not this specific untrusted-IPC permission-state disclosure:
+
+- [WebKit Bug 324190](https://bugs.webkit.org/show_bug.cgi?id=324190) records the feature work that added the decision map and navigator.permissions.query(); it is not this security issue.
+- [WebKit change f83ad9](https://commits.webkit.org/321658@main) explains that queries are answered in the networking process where the permission decision is enforced and that the stored key is the full origin pair plus address space.
+- [WebKit change 2917d6](https://commits.webkit.org/322?format=html) introduced the embedder prompt and UI-process storage path.
+- WebKit's public September 2026 page-ID allow-list fix establishes that a compromised WebContent process supplying another page's identifier is a threat they defend against. The LNA query uses an optional page ID but appears to trust the origin before checking it.
+
+Public searches cannot rule out undisclosed, private, or embargoed reports. The feature bug and its implementation are known prior art; only the distinct forged-origin state disclosure remains a candidate.
+
+## Current verdict
+
+**Worth a native regression test; not yet a confirmed vulnerability.** The source chain is specific and the existing WebKit tests provide the required test infrastructure. No native WebKit test has been executed in this session. A failing source-level guard is not a substitute for the cross-process runtime result.
