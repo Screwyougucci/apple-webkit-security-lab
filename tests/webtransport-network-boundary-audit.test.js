@@ -87,22 +87,14 @@ test("the permission result flows back to navigator.permissions.query", { skip: 
   assert.match(permissions, /promise->resolve<IDLInterface<PermissionStatus>>/);
 });
 
-test("WebTransport still lacks the per-process pageID allow-list check", { skip: !root }, () => {
+test("WebTransport is missing the per-process pageID guard used by WebSocket", { skip: !root }, () => {
   const file = source("Source/WebKit/NetworkProcess/NetworkConnectionToWebProcess.cpp");
-  const handler = section(
-    file,
-    "void NetworkConnectionToWebProcess::initializeWebTransportSession(",
-    "void NetworkConnectionToWebProcess::destroyWebTransportSession("
-  );
-  assert.match(handler, /unsafeExtractWithoutValidation\s*\(\s*IPC::UnvalidatedReason::NeedsReview\s*\)/);
-  assert.doesNotMatch(handler, /allowsWebPageProxyIdentifier/);
-
-  const socketHandler = section(
-    file,
-    "void NetworkConnectionToWebProcess::createSocketChannel(",
-    "void NetworkConnectionToWebProcess::removeSocketChannel("
-  );
-  assert.match(socketHandler, /allowsWebPageProxyIdentifier\s*\(\s*m_webProcessIdentifier/);
+  const handler = section(file, "void NetworkConnectionToWebProcess::initializeWebTransportSession(", "void NetworkConnectionToWebProcess::destroyWebTransportSession(");
+  assert.doesNotMatch(handler, /allowsWebPageProxyIdentifier\\s*\\(/);
+  assert.match(handler, /NetworkTransportSession::create\\(/);
+  const socketHandler = section(file, "void NetworkConnectionToWebProcess::createSocketChannel(", "void NetworkConnectionToWebProcess::removeSocketChannel(");
+  assert.match(socketHandler, /allowsWebPageProxyIdentifier\\s*\\(\\s*m_webProcessIdentifier/);
+  assert.ok(socketHandler.indexOf("allowsWebPageProxyIdentifier") < socketHandler.indexOf("NetworkSocketChannel::create"), "WebSocket must check page ownership before channel creation");
 });
 
 test("the existing WebTransport and site-isolation tests provide reusable native harnesses", { skip: !root }, () => {
