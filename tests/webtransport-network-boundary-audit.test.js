@@ -254,3 +254,36 @@ test("foreign valid pageID takes the direct lookup path before origin-based fall
   assert.match(lookup, /return globalPageMap\(\)\.get\(pageID\)/);
   assert.doesNotMatch(lookup, /m_processIdentifier|isAssociatedWithPage|allowsWebPageProxyIdentifier/);
 });
+
+
+test("CoreIPC test API exposes the WebTransport initializer and page-ID object type", { skip: !root }, () => {
+  const messages = source("Source/WebKit/NetworkProcess/NetworkConnectionToWebProcess.messages.in");
+  const declaration = section(
+    messages,
+    "InitializeWebTransportSession(",
+    "DestroyWebTransportSession("
+  );
+  assert.match(declaration, /WebTransportSessionIdentifier identifier/);
+  assert.match(declaration, /URL url/);
+  assert.match(declaration, /WebCore::WebTransportOptions options/);
+  assert.match(declaration, /WebPageProxyIdentifier pageID/);
+  assert.match(declaration, /IPC::Untrusted<WebCore::ClientOrigin> clientOrigin/);
+  assert.match(declaration, /optional<WebCore::WebTransportConnectionInfo>/);
+
+  const coreIPC = source("Tools/TestWebKitAPI/Resources/cocoa/coreipc.js");
+  assert.match(coreIPC, /this\.objectIdentifiers\.push\('WebKit::WebPageProxyIdentifier'\)/);
+  assert.match(coreIPC, /this\.Networking\s*=\s*this\.initializeMessages\("Networking"\)/);
+  assert.match(coreIPC, /ArgumentSerializer\.serializeArguments\(definition\.arguments,\s*messageArguments\)/);
+  assert.match(coreIPC, /connection\.sendWithAsyncReply\(connectionIdentifier,\s*name,\s*serializedArguments/);
+});
+
+test("ClientOrigin IPC serialization has non-null validators for both origin members", { skip: !root }, () => {
+  const serialization = source("Source/WebKit/Shared/WebCoreArgumentCoders.serialization.in");
+  const clientOrigin = section(
+    serialization,
+    "struct WebCore::ClientOrigin {",
+    "};"
+  );
+  assert.match(clientOrigin, /Validator='!topOrigin->isNull\(\)'/);
+  assert.match(clientOrigin, /Validator='!clientOrigin->isNull\(\)'/);
+});
