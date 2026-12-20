@@ -103,7 +103,62 @@ test("permission state is returned to navigator.permissions.query and has explic
   assert.match(addressSpace, /enum class IPAddressSpace\s*:\s*uint8_t\s*\{\s*Public,\s*Local,\s*Loopback,\s*Unknown/s);
 });
 
+test("actual LNA request enforcement reconstructs and validates origin independently of permission queries", { skip: !root }, () => {
+  const loaderFile = source("Source/WebKit/NetworkProcess/NetworkResourceLoader.cpp");
+  const check = section(
+    loaderFile,
+    "void NetworkResourceLoader::checkLocalNetworkAccess(",
+    "void NetworkResourceLoader::processClearSiteDataHeader("
+  );
+
+  assert.match(check, /localNetworkAccessFrameRecord\s*\(\s*\*?clientFrameID/);
+  assert.match(check, /recordMatchesClient\s*=\s*record\s*&&\s*record->origin\s*==\s*sourceOrigin/);
+  assert.match(check, /if\s*\(\s*!recordMatchesClient\s*\)\s*sourceOrigin\s*=\s*SecurityOriginData::createOpaque\(\)/);
+  assert.match(check, /allowsFirstPartyForCookies\s*\(\s*connection->webProcessIdentifier\(\)\s*,\s*topOriginDomain\s*\)/);
+  assert.match(check, /WebCore::checkLocalNetworkAccess\s*\(/);
+  assert.match(check, /networkSession->requestLocalNetworkAccessPermission\s*\(\s*webPageProxyID\(\)\s*,\s*clientOrigin\s*,\s*connectionAddressSpace/);
+  assert.doesNotMatch(check, /queryLocalNetworkAccessPermission|QueryLocalNetworkAccessPermission/);
+});
+
 test("existing native LNA and site-isolation tests can seed and query permission state across processes", { skip: !root }, () => {
+  const lnaTests = source("Tools/TestWebKitAPI/Tests/WebKit/WKWebView/LocalNetworkAccessTests.mm");
+  assert.match(lnaTests, /answerLoopbackPromptsWith/);
+  assert.match(lnaTests, /WKPermissionDecisionGrant/);
+  assert.match(lnaTests, /recordedLoopbackPermission/);
+  assert.match(lnaTests, /navigator\.permissions\.query\(\{ name: 'loopback-network' \}\)/);
+
+  const siteIsolationTests = source("Tools/TestWebKitAPI/Tests/WebKit/WKWebView/SiteIsolationNavigation.mm");
+  assert.match(siteIsolationTests, /ThirdPartyCookieBlockingSpoofedWebPageProxyID/);
+  assert.match(siteIsolationTests, /victimConfiguration copy/);
+  assert.match(siteIsolationTests, /IPCTestingAPIEnabled/);
+  assert.match(siteIsolationTests, /new CoreIPCClass\(\)/);
+  assert.match(siteIsolationTests, /CoreIPC\.Networking\.NetworkConnectionToWebProcess\.GetRawCookies/);
+  assert.match(siteIsolationTests, /EXPECT_NE\(\[attackerView _webProcessIdentifier\], \[victimView _webProcessIdentifier\]\)/);
+});
+
+test("CoreIPC serializer supports the exact optional and SecurityOriginData shapes required by the test", { skip: !root }, () => {
+  const coreIPC = source("Tools/TestWebKitAPI/Resources/cocoa/coreipc.js");
+  assert.match(coreIPC, /this\.messages = deepCopy\(IPC\.messages\)/);
+  assert.match(coreIPC, /this\.Networking = this\.initializeMessages\("Networking"\)/);
+  assert.match(coreIPC, /for\s*\(const\s*\[key,\s*value\]\s*of\s*Object\.entries\(this\.messages\)\)/);
+  assert.ok(coreIPC.includes("case 'IPC::Untrusted':"));
+  assert.ok(coreIPC.includes("return ArgumentSerializer.serializeArgument({type: innerType, name: argumentDefinition.name}, argument)"));
+  assert.ok(coreIPC.includes("static serializeOptional(innerType, argument)"));
+  assert.ok(coreIPC.includes('if (Object.hasOwn(argument, "optionalValue"))'));
+  assert.ok(coreIPC.includes("static serializeVariant(innerType, argument)"));
+  assert.ok(coreIPC.includes("static parseOptional(buffer, position, innerType)"));
+  assert.ok(coreIPC.includes("return [newPosition, {optionalValue: optionalValue}]"));
+  assert.match(coreIPC, /static serializeType\(argumentDefinition, argument\)/);
+
+  const serialization = source("Source/WebKit/Shared/WebCoreArgumentCoders.serialization.in");
+  assert.match(serialization, /struct WebCore::ClientOrigin\s*\{\s*\[Validator='!topOrigin->isNull\(\)'\]\s*WebCore::SecurityOriginData topOrigin;\s*\[Validator='!clientOrigin->isNull\(\)'\]\s*WebCore::SecurityOriginData clientOrigin;/s);
+  assert.match(
+    serialization,
+    /class WebCore::SecurityOriginData\s*\{\s*Variant<WebCore::SecurityOriginData::Tuple,\s*WebCore::OpaqueOriginIdentifierProcessQualified> data\(\);/s
+  );
+  assert.match(serialization, /class WebCore::SecurityOriginData::Tuple\s*\{\s*\[Validator='!protocol->isHashTableDeletedValue\(\)'\]\s*String protocol;\s*String host;\s*std::optional<uint16_t> port;/s);
+});
+, { skip: !root }, () => {
   const lnaTests = source("Tools/TestWebKitAPI/Tests/WebKit/WKWebView/LocalNetworkAccessTests.mm");
   assert.match(lnaTests, /answerLoopbackPromptsWith/);
   assert.match(lnaTests, /WKPermissionDecisionGrant/);
