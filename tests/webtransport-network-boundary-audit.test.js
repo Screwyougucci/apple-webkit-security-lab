@@ -91,7 +91,7 @@ test("WebTransport is missing the per-process pageID guard used by WebSocket", {
   const file = source("Source/WebKit/NetworkProcess/NetworkConnectionToWebProcess.cpp");
   const handler = section(file, "void NetworkConnectionToWebProcess::initializeWebTransportSession(", "void NetworkConnectionToWebProcess::destroyWebTransportSession(");
   assert.equal(handler.includes("allowsWebPageProxyIdentifier"), false);
-  assert.match(handler, /NetworkTransportSession::create\\(/);
+  assert.ok(handler.includes("NetworkTransportSession::create("));
   const socketHandler = section(file, "void NetworkConnectionToWebProcess::createSocketChannel(", "void NetworkConnectionToWebProcess::removeSocketChannel(");
   assert.equal(socketHandler.includes("allowsWebPageProxyIdentifier(m_webProcessIdentifier"), true);
   assert.ok(socketHandler.indexOf("allowsWebPageProxyIdentifier") < socketHandler.indexOf("NetworkSocketChannel::create"), "WebSocket must check page ownership before channel creation");
