@@ -76,8 +76,8 @@ jobs:
           node --test tests/local-network-permission-query-audit.test.js
           node --test tests/webtransport-network-boundary-audit.test.js
           node --test tests/webtransport-native-harness-audit.test.js
-          # Baseline sentinel: the two security assertions must fail on the
-          # currently audited WebKit source until the receiver-side fix lands.
+          # Baseline sentinel: the page-ID authorization assertion must fail
+          # on current WebKit source until the receiver-side fix lands.
           set +e
           node --test tests/webtransport-origin-ipc-guard.test.js > "$RUNNER_TEMP/webtransport-guard-baseline.log" 2>&1
           guard_status=$?
