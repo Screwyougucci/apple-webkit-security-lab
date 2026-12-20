@@ -81,6 +81,17 @@ Relevant public source history:
 
 The source regression test was tightened so it requires the allow-list check to occur **before** `NetworkTransportSession::create`, rather than merely appearing somewhere in the handler. This remains a static guard; it has not been run against a local WebKit checkout.
 
+## Broader page-ID handler sweep
+
+A source sweep of `NetworkConnectionToWebProcess.cpp` identified 31 handler signatures containing a page identifier or page-ID-like parameter. This was a triage sweep, not 31 confirmed vulnerabilities.
+
+- WebSocket `createSocketChannel` and several load/cookie paths call the process-scoped allow-list.
+- WebTransport `initializeWebTransportSession` does not, and its page ID reaches the server-trust challenge routing chain described above.
+- Other unguarded page-ID handlers (for example image decoding, storage-access, worker-context, page lifecycle, and preconnect paths) have different downstream uses and/or other checks. They are not being promoted as findings without separate impact analysis.
+- The old `requestStorageAccessUnderOpener` path is deliberately not being revived as a new lead; it has prior history and requires its own validation.
+
+This keeps the current candidate narrowly scoped to the strongest demonstrated path instead of treating every missing allow-list call as a bug.
+
 ## GitHub CI result (hosted macOS)
 
 The repository's existing `WebTransport and permission IPC source audit` workflow completed on a hosted macOS 15 runner for commit `115b1b32acb3c95475fcf24dad8a47068ff652f3`.
