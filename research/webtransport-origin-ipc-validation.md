@@ -58,6 +58,29 @@ This confirms a source-level route from the IPC-supplied top origin into page se
 
 The page-ID authorization helper itself is process-scoped: `NetworkProcess::allowsWebPageProxyIdentifier(processIdentifier, pageID)` checks membership in the set registered for that process (and permits a null optional ID). The WebTransport handler does not call it in the inspected path. This is a stronger basis for a targeted regression test, but still not runtime proof.
 
+## Stronger evidence: the page-ID allow-list was added for this exact threat model
+
+A public WebKit security-hardening commit provides unusually direct context:
+
+- Commit `6ed0b1c35498b3782df524e693e313b611e20f99` (September 23, 2026), titled **“Validate WebPageProxyIdentifier supplied by WebContent process against per-process allow-list”**, states that a malicious WebContent process can impersonate another page by guessing its `WebPageProxyIdentifier`.
+- The commit introduces `NetworkProcess::allowsWebPageProxyIdentifier(processIdentifier, pageID)`, documents it as a per-process allow-list, and adds checks to cookie endpoints, resource-load paths, and `CreateSocketChannel`.
+- The current WebSocket handler uses that exact helper and returns early for an unowned page ID.
+- The current WebTransport handler accepts a non-optional `WebPageProxyIdentifier`, does not call the helper, and forwards the identifier into `NetworkTransportSession::create`.
+- WebTransport's page ID is subsequently used by the Cocoa server-trust callback, then by `AuthenticationManager`, and finally by the UI process's `NetworkProcessProxy::didReceiveAuthenticationChallenge`. The UI process resolves the ID through `WebProcessProxy::webPage(pageID)`, whose implementation is a lookup in the global page map. A foreign but valid page ID therefore appears to route the challenge directly to that other page's navigation client; no sender-process ownership check appears in this path.
+
+This is materially stronger than merely observing that two handlers differ: WebKit's own security commit explicitly identifies cross-page impersonation by a compromised WebContent process as the reason for the allow-list, and adds the guard to the neighboring WebSocket path while leaving the WebTransport path unguarded in the current source.
+
+**Important scope/impact limits:** the demonstrated source path is for a Cocoa WebTransport server-trust challenge. It does not yet prove a user-visible spoofed prompt, credential disclosure, account takeover, or a path from ordinary web content without renderer compromise. The initial challenge constructed in the WebTransport callback is specifically a server-trust challenge. Treat the likely consequence as cross-page authentication-challenge routing / UI confusion until a controlled native test proves more.
+
+Relevant public source history:
+- Allow-list rationale and implementation: https://github.com/WebKit/WebKit/commit/6ed0b1c35498b3782df524e693e313b611e20f99
+- Original WebTransport server-trust challenge support: https://github.com/WebKit/WebKit/commit/8d75fca6f83fdd0cabec51b6140edb0ecf6d0a37
+- Current WebKit handler: https://github.com/WebKit/WebKit/blob/main/Source/WebKit/NetworkProcess/NetworkConnectionToWebProcess.cpp
+- Current Cocoa challenge path: https://github.com/WebKit/WebKit/blob/main/Source/WebKit/NetworkProcess/webtransport/cocoa/NetworkTransportSessionCocoa.mm
+- Current UI-process challenge routing: https://github.com/WebKit/WebKit/blob/main/Source/WebKit/UIProcess/Network/NetworkProcessProxy.cpp
+
+The source regression test was tightened so it requires the allow-list check to occur **before** `NetworkTransportSession::create`, rather than merely appearing somewhere in the handler. This remains a static guard; it has not been run against a local WebKit checkout.
+
 ## Why runtime testing needs a macOS WebKit build
 
 The inspected handshake implementation uses Apple's Network.framework WebTransport APIs in `NetworkTransportSessionCocoa.mm`. A browser-level test using stock Playwright WebKit cannot forge this private WebContent-to-NetworkProcess IPC argument. A proper end-to-end test needs:
