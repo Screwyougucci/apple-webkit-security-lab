@@ -44,6 +44,20 @@ This suggests a distinct **authentication-challenge misattribution / UI prompt r
 
 The regression guard now also checks that WebTransport page IDs are authorized before forwarding. It will fail against the audited handler until the check is present.
 
+### Follow-up trace: where the authentication challenge is routed
+
+The UI-process routing path was checked directly in current WebKit `main`:
+
+1. `NetworkTransportSessionCocoa.mm` passes the WebTransport `pageID` and `clientOrigin.topOrigin` to `AuthenticationManager::didReceiveAuthenticationChallenge`.
+2. `AuthenticationManager.cpp` forwards those values in `NetworkProcessProxy::DidReceiveAuthenticationChallenge`.
+3. `NetworkProcessProxy::didReceiveAuthenticationChallenge` first calls `WebProcessProxy::webPage(pageID)`. The current implementation of that helper returns `globalPageMap().get(pageID)`; it does not take or check the originating WebContent process.
+4. If the ID is not found, the UI process uses `WebPageProxy::forMostVisibleWebPageIfAny(sessionID, topOrigin, ...)`.
+5. That fallback calls `WebProcessProxy::forWebPagesWithOrigin`, which iterates global pages and filters by the same website-data-store session and equality between the supplied origin and each page's current URL origin. It then prefers a visible/focused page.
+
+This confirms a source-level route from the IPC-supplied top origin into page selection. It does **not** establish that a compromised renderer can learn another page's identifier, that a challenge can be induced under all relevant WebTransport configurations, or that the resulting UI is misleading enough to create a security impact. The fallback requires a same-session page whose current origin matches the supplied top origin. The issue remains a hypothesis until the native harness observes which page receives a controlled invalid-certificate challenge.
+
+The page-ID authorization helper itself is process-scoped: `NetworkProcess::allowsWebPageProxyIdentifier(processIdentifier, pageID)` checks membership in the set registered for that process (and permits a null optional ID). The WebTransport handler does not call it in the inspected path. This is a stronger basis for a targeted regression test, but still not runtime proof.
+
 ## Why runtime testing needs a macOS WebKit build
 
 The inspected handshake implementation uses Apple's Network.framework WebTransport APIs in `NetworkTransportSessionCocoa.mm`. A browser-level test using stock Playwright WebKit cannot forge this private WebContent-to-NetworkProcess IPC argument. A proper end-to-end test needs:
@@ -75,6 +89,10 @@ Record for every case:
 - whether NetworkTransportSession was created;
 - whether the local server received a CONNECT request and its exact Origin header;
 - whether server-trust/authentication callbacks were associated with the correct page.
+
+## GitHub Actions coverage
+
+A workflow was added at `.github/workflows/webtransport-source-guard.yml` on branch `audit/webtransport-origin-ipc-guard`. It targets a hosted `macos-14` runner, sparsely checks out the two relevant WebKit source files, and runs the existing Node source-level tests. It does not build WebKit or exercise Cocoa/Network.framework. The workflow is enabled, but no run was visible for the API-created commit at the time this report was updated; therefore there is no CI pass/fail result to claim yet. A manual run or a subsequent user-originated push may be needed to trigger it.
 
 ## Existing repository test
 
