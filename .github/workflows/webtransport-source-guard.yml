@@ -75,4 +75,5 @@ jobs:
         run: |
           node --test tests/local-network-permission-query-audit.test.js
           node --test tests/webtransport-network-boundary-audit.test.js
+          node --test tests/webtransport-native-harness-audit.test.js
           node --test tests/lna-mainframe-classification-audit.test.js
