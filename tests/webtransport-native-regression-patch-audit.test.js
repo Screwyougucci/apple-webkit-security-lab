@@ -19,7 +19,8 @@ test("native WebTransport patch has an authorized positive control and a foreign
   assert.ok(patch.includes("sendInitialize(foreignPageServer.port(), victimPageProxyIdentifier, 900002)"));
   assert.ok(patch.includes("EXPECT_TRUE(attackerReceivedChallenge)"));
   assert.ok(patch.includes("EXPECT_FALSE(victimReceivedChallenge)"));
-  assert.ok(patch.includes("EXPECT_FALSE(foreignServerReceivedConnection)"));
+  assert.ok(patch.includes("EXPECT_FALSE(foreignServerAcceptedSession)"));
+  assert.ok(patch.includes("co_await group.awaitableFailure()"));
 });
 
 test("CoreIPC payload is serialized before the native test sends it", () => {
@@ -72,4 +73,8 @@ test("native test uses real WebKit helper and private API declarations", { skip:
 
   const testingWebView = webkitSource("Source/WebKit/UIProcess/API/Cocoa/WKWebViewPrivateForTesting.h");
   assert.ok(testingWebView.includes("_webPageProxyIdentifierForTesting"));
+});
+test("server fixture exposes a session-level ready/failure wait", { skip: !sourceRoot }, () => {
+  const networkConnection = webkitSource("Tools/TestWebKitAPI/Helpers/cocoa/NetworkConnection.h");
+  assert.ok(networkConnection.includes("Awaitable<void> awaitableFailure()"));
 });
