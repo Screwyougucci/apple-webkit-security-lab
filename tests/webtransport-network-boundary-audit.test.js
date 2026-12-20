@@ -159,6 +159,19 @@ test("WebTransport server-trust challenge forwards the IPC pageID into UI-proces
 });
 
 
+test("Cocoa TLS verifier carries the IPC pageID into server-trust handling without a second allow-list check", { skip: !root }, () => {
+  const cocoa = source("Source/WebKit/NetworkProcess/webtransport/cocoa/NetworkTransportSessionCocoa.mm");
+  const setup = section(
+    cocoa,
+    "static RetainPtr<nw_parameters_t> createParameters(",
+    "RefPtr<NetworkTransportSession> NetworkTransportSession::create("
+  );
+  assert.ok(setup.includes("pageID = WTF::move(pageID)"));
+  assert.ok(setup.includes("            pageID,"));
+  assert.ok(setup.includes("didReceiveServerTrustChallenge(*connectionToWebProcess, url, hashes, pageID, clientOrigin, trust, completion)"));
+  assert.equal(setup.includes("allowsWebPageProxyIdentifier"), false);
+});
+
 test("authentication challenge fallback requires a top origin when pageID lookup misses", { skip: !root }, () => {
   const ui = source("Source/WebKit/UIProcess/Network/NetworkProcessProxy.cpp");
   const route = section(
