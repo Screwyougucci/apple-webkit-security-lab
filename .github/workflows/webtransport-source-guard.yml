@@ -75,6 +75,7 @@ jobs:
             Tools/TestWebKitAPI/Helpers/cocoa/SiteIsolationTestUtilities.h \
             Tools/TestWebKitAPI/Helpers/cocoa/SiteIsolationTestUtilities.mm \
             Tools/TestWebKitAPI/Helpers/cocoa/TestNavigationDelegate.h \
+            Tools/TestWebKitAPI/Helpers/cocoa/NetworkConnection.h \
             Tools/TestWebKitAPI/Helpers/cocoa/WebTransportServer.h \
             Tools/TestWebKitAPI/Tests/WebKit/WKWebView/LocalNetworkAccessTests.mm \
             Tools/TestWebKitAPI/Tests/WebKit/WKWebView/SiteIsolationNavigation.mm \
