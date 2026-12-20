@@ -61,7 +61,7 @@ A non-sending runtime metadata probe was added at `tests/webtransport-coreipc-ty
 
 The native test plan includes the intended call shape and constraints. The exact generated `typeInfo`/enum values still need to be observed in a built TestWebKitAPI runtime, and the end-to-end native test has not been run.
 
-Latest GitHub Actions source workflow: https://github.com/Screwyougucci/apple-webkit-security-lab/actions/runs/50656940926 (hosted macOS 15; 44 source assertions passed across the audit suites, plus one expected-red missing-guard assertion).
+Latest GitHub Actions source workflow: https://github.com/Screwyougucci/apple-webkit-security-lab/actions/runs/50660855365 (hosted macOS 15; 51 source assertions passed across the audit suites, plus one expected-red missing-guard assertion).
 
 The source workflow's passing assertions establish current source structure and reusable test prerequisites only. They do not build WebKit or demonstrate challenge delivery to a foreign WKWebView.
 
@@ -78,4 +78,4 @@ The test script performs a CoreIPC serializer preflight, uses the attacker's rea
 
 Static CI for the direct-HTTPS patch passed 51 source assertions, with one expected-red page-ID authorization check: https://github.com/Screwyougucci/apple-webkit-security-lab/actions/runs/50660855365.
 
-The native workflow initially built only the TestWebKitAPI scheme, which failed in generated-header setup because `generate-platform-args` was absent from the build products. The workflow now builds the normal WebKit framework/developer headers first, then runs `build-api-tests`, then the named API test. The latest bootstrap-corrected run is https://github.com/Screwyougucci/apple-webkit-security-lab/actions/runs/50661148830; at the time of this note its macOS runner is still checking out WebKit. No native compile or runtime reproduction has yet succeeded.
+The native workflow initially built only the TestWebKitAPI scheme, which failed in generated-header setup because `generate-platform-args` was absent from the build products. The workflow now builds the normal WebKit framework/developer headers first, then runs `build-api-tests`, then the named API test. The latest bootstrap-corrected run is https://github.com/Screwyougucci/apple-webkit-security-lab/actions/runs/50661148830; the macOS runner remains in checkout and has not reached patch application, compilation, or test execution. No native compile or runtime reproduction has yet succeeded.
