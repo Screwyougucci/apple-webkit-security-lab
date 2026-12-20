@@ -46,10 +46,16 @@ jobs:
           Tools/Scripts/set-webkit-configuration --release --xcode
         working-directory: WebKit
 
-      - name: Build WebKit and TestWebKitAPI
+      - name: Build WebKit framework and developer headers
         shell: bash
         run: |
-          Tools/Scripts/build-webkit --release --only TestWebKitAPI
+          Tools/Scripts/build-webkit --release
+        working-directory: WebKit
+
+      - name: Build TestWebKitAPI and its test support targets
+        shell: bash
+        run: |
+          Tools/Scripts/build-api-tests --release
         working-directory: WebKit
 
       - name: Run the targeted native regression test
