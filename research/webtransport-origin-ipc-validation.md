@@ -196,3 +196,17 @@ Two more feasibility checks were then added in commit `ca5dc396acc24704c7ee2fc4d
 - The serialized `ClientOrigin` struct declares non-null validators for both top and client origins.
 
 Those two newest checks have **not yet been observed in a completed CI run**. The workflow path filter was broadened to trigger on any change under `tests/**` in commit `f9c2524eeb257e0bedeac8d9ed10364ad80ba3f4`; no run for that commit was visible at the time of this note.
+
+
+### Follow-up CI for CoreIPC feasibility checks
+
+The next hosted macOS 15 run also completed successfully:
+https://github.com/Screwyougucci/apple-webkit-security-lab/actions/runs/50581456960
+
+It checked out commit `f9c2524eeb257e0bedeac8d9ed10364ad80ba3f4` and reported:
+- `local-network-permission-query-audit.test.js`: 8 passed, 0 failed.
+- `webtransport-network-boundary-audit.test.js`: 13 passed, 0 failed.
+- `lna-mainframe-classification-audit.test.js`: 13 passed, 0 failed.
+- **34 total source assertions passed; 0 failed.**
+
+The two newest checks therefore passed against the fetched WebKit source. The CoreIPC inspection demonstrates a plausible way to invoke a declared Networking IPC message from the existing TestWebKitAPI harness, but we have not yet authored or executed a native test that sends `InitializeWebTransportSession` with a foreign page ID. The result is still source/dataflow evidence, not a runtime exploit reproduction.
