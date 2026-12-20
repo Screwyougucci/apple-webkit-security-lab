@@ -16,6 +16,7 @@ jobs:
   native-webtransport:
     # This builds WebKit from source and runs one TestWebKitAPI case.
     # A source-audit pass is not a substitute for this job.
+    # The patch uses a single trailing newline and the TestWebKitAPI-only Xcode scheme.
     runs-on: macos-15
     timeout-minutes: 360
     steps:
