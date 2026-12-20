@@ -124,9 +124,12 @@ test("CoreIPC serializer supports the exact optional and SecurityOriginData shap
   assert.match(coreIPC, /this\.messages = deepCopy\(IPC\.messages\)/);
   assert.match(coreIPC, /this\.Networking = this\.initializeMessages\("Networking"\)/);
   assert.match(coreIPC, /for\s*\(const\s*\[key,\s*value\]\s*of\s*Object\.entries\(this\.messages\)\)/);
+  assert.match(coreIPC, /case 'IPC::Untrusted':\\s*return ArgumentSerializer\\.serializeArgument\\(\\{type: innerType, name: argumentDefinition\\.name\\}, argument\\)/);
   assert.match(coreIPC, /static serializeOptional\(innerType, argument\)/);
   assert.match(coreIPC, /if \(Object\.hasOwn\(argument,\s*"optionalValue"\)\)/);
   assert.match(coreIPC, /static serializeVariant\(innerType, argument\)/);
+  assert.match(coreIPC, /static parseOptional\(buffer, position, innerType\)/);
+  assert.match(coreIPC, /return \[newPosition, \{optionalValue: optionalValue\}\]/);
   assert.match(coreIPC, /static serializeType\(argumentDefinition, argument\)/);
 
   const serialization = source("Source/WebKit/Shared/WebCoreArgumentCoders.serialization.in");
