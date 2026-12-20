@@ -33,9 +33,9 @@ index c7f30b878fac4ebd29c128ec895c9f28c491aeb7..00000000000000000000000000000000
 +        "if (!congestion || !congestion.validValues || !congestion.validValues.length)"
 +        "    throw new Error('WebTransportCongestionControl metadata is missing');"
 +        "const clientOriginPort = %u;"
++        "const originData = { data: { variantType: 'WebCore::SecurityOriginData::Tuple',"
 +        "    variant: { protocol: { stringCopy: 'https' }, host: { stringCopy: 'localhost' }, port: { optionalValue: clientOriginPort } } } };"
 +        "const identifier = BigInt('%llu');"
-+        "const originData = { data: { variantType: 'WebCore::SecurityOriginData::Tuple',"
 +        "const messageArguments = {"
 +        "    identifier,"
 +        "    url: { stringCopy: 'https://127.0.0.1:%u/' },"
@@ -53,8 +53,8 @@ index c7f30b878fac4ebd29c128ec895c9f28c491aeb7..00000000000000000000000000000000
 +        "if (reply === 'timeout') return 'timeout';"
 +        "CoreIPC.Networking.NetworkConnectionToWebProcess.DestroyWebTransportSession(0, { identifier });"
 +        "return 'reply';",
-+        static_cast<unsigned long long>(sessionIdentifier),
 +        static_cast<unsigned>(clientOriginPort),
++        static_cast<unsigned long long>(sessionIdentifier),
 +        static_cast<unsigned>(port),
 +        static_cast<unsigned long long>(pageProxyIdentifier)];
 +}
