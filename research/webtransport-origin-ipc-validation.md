@@ -162,3 +162,20 @@ A public cross-browser WebTransport Origin-forgery issue is also a technical ana
 1. Re-check the exact current `main` handler before any report to see whether follow-up commits have wired in validation.
 2. Verify whether `pageID` is authorized by any invariant outside the handler; the source path inspected so far shows no such check before its use in authentication-challenge routing.
 3. Review other NetworkProcess `NeedsReview` ClientOrigin handlers, prioritizing ones that affect cross-origin storage, cache, service workers, or credentials. Do not reuse this WebTransport lead as if it were a new independent finding.
+
+
+## Additional challenge-routing boundary tests (2026-12-19)
+
+The source audit was expanded with four additional assertions in `tests/webtransport-network-boundary-audit.test.js`:
+
+1. **Missing page ID fallback:** verifies the challenge router checks whether `topOrigin` exists before invoking the origin-based fallback; absent origin rejects the challenge rather than selecting an arbitrary page.
+2. **Fallback scope:** verifies candidate pages are filtered by the same `PAL::SessionID` and the page's current URL-derived `SecurityOriginData`, and that the chooser only considers main-frame pages while preferring visible/focused views.
+3. **Allow-list semantics:** verifies `NetworkProcess::allowsWebPageProxyIdentifier` checks the identifier set belonging to the sending process. It also records that null IDs are intentionally accepted by the generic helper, while WebTransport's message carries a mandatory, non-optional page ID.
+4. **Direct lookup versus fallback:** verifies a page ID that resolves in the global page map takes the direct dispatch path before the origin fallback. The lookup helper itself does not consult a sender-process identity.
+
+These checks sharpen the threat model: the strongest concern is a **valid foreign page ID** resolving directly to another page, not the unknown-ID fallback. The fallback is materially constrained by same-session and exact current-origin matching, so it should not be described as an arbitrary cross-page routing primitive.
+
+The changes were committed as `df414d014a8bcb9ae01edad77679af48d64cf9a9`. GitHub Actions run 25 was created for that commit and was **queued** at the time of this report update:
+https://github.com/Screwyougucci/apple-webkit-security-lab/actions/runs/50581395626
+
+No pass/fail result is claimed for these four new assertions until that run completes. As before, even a successful run will be source-audit evidence only, not native WebKit runtime reproduction.
