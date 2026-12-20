@@ -81,3 +81,22 @@ Repository probe: [webtransport-coreipc-typeinfo-probe.js](webtransport-coreipc-
 ## Additional downstream source check
 
 The current Cocoa `createParameters` path captures `pageID` in its TLS configuration closure. The inner verifier closure captures the same page ID and calls `didReceiveServerTrustChallenge` after only checking that the originating `NetworkConnectionToWebProcess` is still alive. The closure does not call `allowsWebPageProxyIdentifier`. This confirms there is no second page-ownership guard between the session initializer and the WebTransport server-trust callback. A dedicated source assertion for this is included in `webtransport-network-boundary-audit.test.js`.
+## Concrete TestWebKitAPI patch
+
+A native test patch has been added at [webkit-webtransport-page-id-native-test.patch](../patches/webkit-webtransport-page-id-native-test.patch). It inserts `WebTransport.ForeignPageProxyIdentifierCannotRouteServerTrustChallenge` into `Tools/TestWebKitAPI/Tests/WebKit/WKWebView/WebTransport.mm`.
+
+The test topology deliberately avoids `HTTPServer::httpsProxyConfiguration()`. That fixture installs a TCP-only HTTPS proxy, and current WebKit's Cocoa WebTransport creation path rejects sessions when the configured proxy set is TCP-only. Instead, the page host uses a direct `HTTPServer::Protocol::Https` listener and a nonpersistent website data store. Victim and attacker pages load from `https://127.0.0.1:<page-server-port>` and `https://localhost:<page-server-port>`, respectively; the test asserts that site isolation places them in different WebContent processes.
+
+The forged IPC's `ClientOrigin` is set to the attacker's actual `https://localhost:<page-server-port>` origin, including the explicit port. The WebTransport destinations use local `WebTransportServer` listeners. The script runs `ArgumentSerializer.serializeArguments` before sending the six-field IPC, so a serializer-shape error is distinguished from a NetworkProcess rejection.
+
+The positive control first sends a session using the attacker's own page ID and expects the attacker's server-trust delegate to run. The foreign-ID case then sends the victim's real page ID and expects neither delegate nor the local server to observe a session. Against unpatched WebKit, the test is designed to fail if the victim challenge is routed cross-page.
+
+## Hosted native workflow and current result
+
+The native workflow is [webtransport-native-runtime.yml](../.github/workflows/webtransport-native-runtime.yml). The first attempts successfully applied the test patch but failed before test execution because the TestWebKitAPI-only build lacked WebKit's generated developer-header/script tree (`generate-platform-args` was missing under `WebKitBuild/Release/usr/local/include/wtf/Scripts`).
+
+The workflow was updated to follow the expected bootstrap order: build the normal WebKit framework/developer headers first with `Tools/Scripts/build-webkit --release`, then build API tests with `Tools/Scripts/build-api-tests --release`, then run the targeted `run-api-tests --webkit-only` case.
+
+Current native run: https://github.com/Screwyougucci/apple-webkit-security-lab/actions/runs/50661148830. At the time of this update, the hosted macOS 15 runner is still checking out WebKit; it has not reached patch application or compilation. No native runtime result is available yet.
+
+Current direct-HTTPS static audit: https://github.com/Screwyougucci/apple-webkit-security-lab/actions/runs/50660855365. It completed successfully with 51 source assertions passing and one expected-red page-ID authorization assertion.
