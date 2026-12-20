@@ -61,3 +61,23 @@ The GitHub Actions workflow currently performs Node source assertions only. It h
 The NetworkProcess should reject a pageID that is not in the allow-list for the sending WebContent process before NetworkTransportSession::create, following the nonfatal drop style used by the existing WebSocket CreateSocketChannel guard.
 
 The prerequisite is a compromised WebContent process or equivalent IPC-sending capability. Ordinary website JavaScript has not been shown to access arbitrary page IDs. The potential impact is cross-page routing or UI confusion involving a WebTransport server-trust challenge. No account takeover, credential theft, client-certificate disclosure, or remote code execution has been demonstrated.
+## Serializer evidence and a safe preflight probe
+
+The source definitions now narrow the IPC argument construction:
+
+- `WebTransportSessionIdentifier` is an `AtomicObjectIdentifier`; WebKit's `WTFArgumentCoders.serialization.in` exposes its 64-bit `toUInt64()` representation.
+- `WebTransportOptions` serializes `allowPooling`, `requireUnreliable`, `serverCertificateHashes`, `congestionControl`, the two optional stream-count fields, `protocols`, and optional `datagramsReadableType`. The C++ defaults are `false`, `false`, empty hashes, `Default`, and empty protocols. `headersInit` is marked `[NotSerialized]`.
+- `ClientOrigin` has `topOrigin` and `clientOrigin`, each a `SecurityOriginData` with a non-null validator. `SecurityOriginData` is a variant between a normal tuple (`protocol`, `host`, optional `port`) and a process-qualified opaque-origin identifier.
+- CoreIPC's serializer explicitly supports variants selected by `variantType`/`variantIndex`, optionals represented by `{}` or `{ optionalValue: value }`, vectors as arrays, `KeyValuePair` as either `[key, value]` or `{ key, value }`, and `IPC::Untrusted` by serializing its inner type.
+
+Before sending the IPC, load `tests/webtransport-coreipc-typeinfo-probe.js` after WebKit's `coreipc.js` in the attacker WKWebView. It returns the generated message argument names, `typeInfo` for the options/origin structs, enum values, and object-identifier registrations. This is intentionally read-only; it does not send a message.
+
+Then perform a serializer-only preflight using the live `CoreIPC.messageByName` definition and `ArgumentSerializer.serializeArguments(definition.arguments, args)`. Do not send the message unless the preflight succeeds and the inspected metadata matches the current six-argument declaration. For ordinary tuple origins, the schema-derived candidate shape is `SecurityOriginData.data = Variant<SecurityOriginData::Tuple, ...>` where the tuple contains `protocol`, `host`, and an absent optional `port`; validate exact property names and enum numeric values against the runtime probe rather than hardcoding unobserved metadata.
+
+The intended WebTransport call is `CoreIPC.Networking.NetworkConnectionToWebProcess.InitializeWebTransportSession(0, args, resolve)`. Use a non-colliding 64-bit session identifier, a URL serialized in the same `stringCopy` form used by the existing CoreIPC site-isolation test, `additionalHeaders: []`, `serverCertificateHashes: []`, and the victim page's real ID. Keep `ClientOrigin` consistent with the attacker's actual page origin. The own-page-ID case remains the positive control.
+
+Repository probe: [webtransport-coreipc-typeinfo-probe.js](webtransport-coreipc-typeinfo-probe.js).
+
+## Additional downstream source check
+
+The current Cocoa `createParameters` path captures `pageID` in its TLS configuration closure. The inner verifier closure captures the same page ID and calls `didReceiveServerTrustChallenge` after only checking that the originating `NetworkConnectionToWebProcess` is still alive. The closure does not call `allowsWebPageProxyIdentifier`. This confirms there is no second page-ownership guard between the session initializer and the WebTransport server-trust callback. A dedicated source assertion for this is included in `webtransport-network-boundary-audit.test.js`.
