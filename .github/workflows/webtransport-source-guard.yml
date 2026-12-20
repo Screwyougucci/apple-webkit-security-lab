@@ -6,7 +6,7 @@ on:
     branches:
       - audit/webtransport-origin-ipc-guard
     paths:
-      - "tests/**-audit.test.js"
+      - "tests/**"
       - "tests/webtransport-origin-ipc-guard.test.js"
       - ".github/workflows/webtransport-source-guard.yml"
 
