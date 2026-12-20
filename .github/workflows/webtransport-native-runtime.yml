@@ -42,13 +42,13 @@ jobs:
         run: |
           xcodebuild -version
           xcode-select -p
-          Tools/Scripts/show-configuration --release
+          Tools/Scripts/set-webkit-configuration --release --xcode
         working-directory: WebKit
 
       - name: Build WebKit and TestWebKitAPI
         shell: bash
         run: |
-          Tools/Scripts/build-webkit --release
+          Tools/Scripts/build-webkit --release --only TestWebKitAPI
         working-directory: WebKit
 
       - name: Run the targeted native regression test
