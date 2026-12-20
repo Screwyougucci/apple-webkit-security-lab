@@ -17,7 +17,7 @@ index c7f30b878fac4ebd29c128ec895c9f28c491aeb7..00000000000000000000000000000000
 +#import <WebKit/WKWebViewPrivateForTesting.h>
  #import <WebKit/WKWebsiteDataStorePrivate.h>
  #import <WebKit/_WKInternalDebugFeature.h>
-@@ -1313,2 +1316,160 @@
+@@ -1313,2 +1316,154 @@
  }
 +static NSString *initializeWebTransportSessionScript(uint16_t port, uint16_t clientOriginPort, uint64_t pageProxyIdentifier, uint64_t sessionIdentifier)
 +{
@@ -35,6 +35,7 @@ index c7f30b878fac4ebd29c128ec895c9f28c491aeb7..00000000000000000000000000000000
 +        "const originData = { data: { variantType: 'WebCore::SecurityOriginData::Tuple',"
 +        "    variant: { protocol: { stringCopy: 'https' }, host: { stringCopy: 'localhost' }, port: { optionalValue: clientOriginPort } } } };"
 +        "const identifier = BigInt('%llu');"
++        "const clientOriginPort = %u;"
 +        "const messageArguments = {"
 +        "    identifier,"
 +        "    url: { stringCopy: 'https://127.0.0.1:%u/' },"
@@ -93,13 +94,6 @@ index c7f30b878fac4ebd29c128ec895c9f28c491aeb7..00000000000000000000000000000000
 +    __block bool victimReceivedChallenge = false;
 +    __block uint16_t expectedChallengePort = 0;
 +    uint16_t pageServerPort = pageServer.port();
-+
-+    auto pageServerChallengeHandler = ^(WKWebView *, NSURLAuthenticationChallenge *challenge, void (^completionHandler)(NSURLSessionAuthChallengeDisposition, NSURLCredential *)) {
-+        if (challenge.protectionSpace.port == pageServerPort) {
-+            completionHandler(NSURLSessionAuthChallengeUseCredential, [NSURLCredential credentialForTrust:challenge.protectionSpace.serverTrust]);
-+            return;
-+        }
-+    };
 +
 +    auto [victimView, victimDelegate] = siteIsolatedViewAndDelegate(victimConfiguration);
 +    victimDelegate.get().didReceiveAuthenticationChallenge = ^(WKWebView *webView, NSURLAuthenticationChallenge *challenge, void (^completionHandler)(NSURLSessionAuthChallengeDisposition, NSURLCredential *)) {
