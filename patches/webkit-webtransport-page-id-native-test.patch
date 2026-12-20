@@ -17,9 +17,9 @@ index c7f30b878fac4ebd29c128ec895c9f28c491aeb7..00000000000000000000000000000000
 +#import <WebKit/WKWebViewPrivateForTesting.h>
  #import <WebKit/WKWebsiteDataStorePrivate.h>
  #import <WebKit/_WKInternalDebugFeature.h>
-@@ -1313,2 +1316,141 @@
+@@ -1313,2 +1316,160 @@
  }
-+static NSString *initializeWebTransportSessionScript(uint16_t port, uint64_t pageProxyIdentifier, uint64_t sessionIdentifier)
++static NSString *initializeWebTransportSessionScript(uint16_t port, uint16_t clientOriginPort, uint64_t pageProxyIdentifier, uint64_t sessionIdentifier)
 +{
 +    return [NSString stringWithFormat:@""
 +        "const CoreIPC = new CoreIPCClass();"
@@ -33,7 +33,7 @@ index c7f30b878fac4ebd29c128ec895c9f28c491aeb7..00000000000000000000000000000000
 +        "if (!congestion || !congestion.validValues || !congestion.validValues.length)"
 +        "    throw new Error('WebTransportCongestionControl metadata is missing');"
 +        "const originData = { data: { variantType: 'WebCore::SecurityOriginData::Tuple',"
-+        "    variant: { protocol: { stringCopy: 'https' }, host: { stringCopy: 'attacker.example' }, port: {} } } };"
++        "    variant: { protocol: { stringCopy: 'https' }, host: { stringCopy: 'localhost' }, port: { optionalValue: clientOriginPort } } } };"
 +        "const identifier = BigInt('%llu');"
 +        "const messageArguments = {"
 +        "    identifier,"
@@ -54,6 +54,7 @@ index c7f30b878fac4ebd29c128ec895c9f28c491aeb7..00000000000000000000000000000000
 +        "return 'reply';",
 +        static_cast<unsigned long long>(sessionIdentifier),
 +        static_cast<unsigned>(port),
++        static_cast<unsigned>(clientOriginPort),
 +        static_cast<unsigned long long>(pageProxyIdentifier)];
 +}
 +
@@ -82,42 +83,60 @@ index c7f30b878fac4ebd29c128ec895c9f28c491aeb7..00000000000000000000000000000000
 +            }
 +            EXPECT_FALSE(true);
 +        }
-+    }, HTTPServer::Protocol::HttpsProxy);
++    }, HTTPServer::Protocol::Https);
 +
-+    RetainPtr victimConfiguration = pageServer.httpsProxyConfiguration();
++    RetainPtr victimConfiguration = adoptNS([WKWebViewConfiguration new]);
++    victimConfiguration.get().websiteDataStore = [WKWebsiteDataStore nonPersistentDataStore];
 +    setFeatureEnabled(victimConfiguration.get(), @"WebTransportEnabled", true);
++
++    __block bool attackerReceivedChallenge = false;
++    __block bool victimReceivedChallenge = false;
++    __block uint16_t expectedChallengePort = 0;
++    uint16_t pageServerPort = pageServer.port();
++
++    auto pageServerChallengeHandler = ^(WKWebView *, NSURLAuthenticationChallenge *challenge, void (^completionHandler)(NSURLSessionAuthChallengeDisposition, NSURLCredential *)) {
++        if (challenge.protectionSpace.port == pageServerPort) {
++            completionHandler(NSURLSessionAuthChallengeUseCredential, [NSURLCredential credentialForTrust:challenge.protectionSpace.serverTrust]);
++            return;
++        }
++    };
++
 +    auto [victimView, victimDelegate] = siteIsolatedViewAndDelegate(victimConfiguration);
-+    [victimView loadRequest:[NSURLRequest requestWithURL:[NSURL URLWithString:@"https://example.com/victim"]]];
++    victimDelegate.get().didReceiveAuthenticationChallenge = ^(WKWebView *webView, NSURLAuthenticationChallenge *challenge, void (^completionHandler)(NSURLSessionAuthChallengeDisposition, NSURLCredential *)) {
++        if (challenge.protectionSpace.port == pageServerPort) {
++            completionHandler(NSURLSessionAuthChallengeUseCredential, [NSURLCredential credentialForTrust:challenge.protectionSpace.serverTrust]);
++            return;
++        }
++        validateChallenge(challenge, expectedChallengePort);
++        victimReceivedChallenge = true;
++        completionHandler(NSURLSessionAuthChallengeUseCredential, [NSURLCredential credentialForTrust:challenge.protectionSpace.serverTrust]);
++    };
++    [victimView loadRequest:[NSURLRequest requestWithURL:[NSURL URLWithString:[NSString stringWithFormat:@"https://127.0.0.1:%u/victim", pageServerPort]]]];
 +    [victimDelegate waitForDidFinishNavigation];
 +    uint64_t victimPageProxyIdentifier = [victimView _webPageProxyIdentifierForTesting];
 +
 +    RetainPtr attackerConfiguration = adoptNS([victimConfiguration copy]);
 +    setFeatureEnabled(attackerConfiguration.get(), @"IPCTestingAPIEnabled", true);
 +    auto [attackerView, attackerDelegate] = siteIsolatedViewAndDelegate(attackerConfiguration);
-+    [attackerView loadRequest:[NSURLRequest requestWithURL:[NSURL URLWithString:@"https://attacker.example/attacker"]]];
++    attackerDelegate.get().didReceiveAuthenticationChallenge = ^(WKWebView *webView, NSURLAuthenticationChallenge *challenge, void (^completionHandler)(NSURLSessionAuthChallengeDisposition, NSURLCredential *)) {
++        if (challenge.protectionSpace.port == pageServerPort) {
++            completionHandler(NSURLSessionAuthChallengeUseCredential, [NSURLCredential credentialForTrust:challenge.protectionSpace.serverTrust]);
++            return;
++        }
++        validateChallenge(challenge, expectedChallengePort);
++        attackerReceivedChallenge = true;
++        completionHandler(NSURLSessionAuthChallengeUseCredential, [NSURLCredential credentialForTrust:challenge.protectionSpace.serverTrust]);
++    };
++    [attackerView loadRequest:[NSURLRequest requestWithURL:[NSURL URLWithString:[NSString stringWithFormat:@"https://localhost:%u/attacker", pageServerPort]]]];
 +    [attackerDelegate waitForDidFinishNavigation];
 +    uint64_t attackerPageProxyIdentifier = [attackerView _webPageProxyIdentifierForTesting];
 +
 +    EXPECT_NE([attackerView _webProcessIdentifier], [victimView _webProcessIdentifier]);
 +    EXPECT_NE(attackerPageProxyIdentifier, victimPageProxyIdentifier);
 +
-+    __block bool attackerReceivedChallenge = false;
-+    __block bool victimReceivedChallenge = false;
-+    __block uint16_t expectedChallengePort = 0;
-+    attackerDelegate.get().didReceiveAuthenticationChallenge = ^(WKWebView *, NSURLAuthenticationChallenge *challenge, void (^completionHandler)(NSURLSessionAuthChallengeDisposition, NSURLCredential *)) {
-+        validateChallenge(challenge, expectedChallengePort);
-+        attackerReceivedChallenge = true;
-+        completionHandler(NSURLSessionAuthChallengeUseCredential, [NSURLCredential credentialForTrust:challenge.protectionSpace.serverTrust]);
-+    };
-+    victimDelegate.get().didReceiveAuthenticationChallenge = ^(WKWebView *, NSURLAuthenticationChallenge *challenge, void (^completionHandler)(NSURLSessionAuthChallengeDisposition, NSURLCredential *)) {
-+        validateChallenge(challenge, expectedChallengePort);
-+        victimReceivedChallenge = true;
-+        completionHandler(NSURLSessionAuthChallengeUseCredential, [NSURLCredential credentialForTrust:challenge.protectionSpace.serverTrust]);
-+    };
-+
 +    auto sendInitialize = [&](uint16_t port, uint64_t pageProxyIdentifier, uint64_t sessionIdentifier) {
 +        expectedChallengePort = port;
-+        NSString *script = initializeWebTransportSessionScript(port, pageProxyIdentifier, sessionIdentifier);
++        NSString *script = initializeWebTransportSessionScript(port, pageServerPort, pageProxyIdentifier, sessionIdentifier);
 +        __block bool completed = false;
 +        __block RetainPtr<NSString> scriptResult;
 +        [attackerView callAsyncJavaScript:script arguments:nil inFrame:nil inContentWorld:WKContentWorld.pageWorld completionHandler:^(id result, NSError *error) {
