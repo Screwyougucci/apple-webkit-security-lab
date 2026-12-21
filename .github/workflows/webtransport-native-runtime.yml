@@ -38,10 +38,19 @@ jobs:
           git -C WebKit apply ../patches/webkit-webtransport-page-id-native-test.patch
           git -C WebKit diff --check
 
-      - name: Record Xcode toolchain
+      - name: Select supported Xcode toolchain
+        shell: bash
         run: |
+          # Xcode 26.6 currently fails upstream WebKit's Swift/C++ Span bridge
+          # in WKSharingServicePickerDelegate.swift. Pin 26.5 until upstream
+          # WebKit or the runner toolchain resolves that incompatibility.
+          sudo xcode-select -s /Applications/Xcode_26.5.app/Contents/Developer
           xcodebuild -version
+          swift --version
           xcode-select -p
+
+      - name: Record WebKit build configuration
+        run: |
           Tools/Scripts/set-webkit-configuration --release --xcode
         working-directory: WebKit
 
