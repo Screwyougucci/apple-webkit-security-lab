@@ -38,6 +38,13 @@ jobs:
           git -C WebKit apply ../patches/webkit-webtransport-page-id-native-test.patch
           git -C WebKit diff --check
 
+      - name: Apply WebTransport page-ID authorization fix
+        shell: bash
+        run: |
+          git -C WebKit apply --check ../patches/webkit-webtransport-page-id-authorization-fix.patch
+          git -C WebKit apply ../patches/webkit-webtransport-page-id-authorization-fix.patch
+          git -C WebKit diff --check
+
       - name: Select supported Xcode toolchain
         shell: bash
         run: |
