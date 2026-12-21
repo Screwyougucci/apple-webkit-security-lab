@@ -48,7 +48,21 @@ jobs:
       - name: Build WebKit framework and developer headers
         shell: bash
         run: |
-          Tools/Scripts/build-webkit --release
+          set +e
+          Tools/Scripts/build-webkit --release --no-swiftbrowser > "$RUNNER_TEMP/webkit-build.log" 2>&1
+          build_status=$?
+          echo "build-webkit exit code: $build_status"
+          if [ "$build_status" -ne 0 ]; then
+            echo "::group::Likely build errors"
+            grep -n -B 4 -A 8 -E '(^|[[:space:]])(fatal )?error:|FAILED:|CMake Error|ninja: build stopped|BUILD FAILED|\*\* BUILD FAILED \*\*' "$RUNNER_TEMP/webkit-build.log" | tail -n 240 || true
+            echo "::endgroup::"
+            echo "::group::Build log tail"
+            tail -n 100 "$RUNNER_TEMP/webkit-build.log"
+            echo "::endgroup::"
+          else
+            tail -n 60 "$RUNNER_TEMP/webkit-build.log"
+          fi
+          exit "$build_status"
         working-directory: WebKit
 
       - name: Build TestWebKitAPI and its test support targets
@@ -72,4 +86,5 @@ jobs:
             WebKit/WebKitBuild/Release/*.xcresult
             WebKit/WebKitBuild/Release/**/*.log
             WebKit/WebKitBuild/Release/**/*.json
+            ${{ runner.temp }}/webkit-build.log
           if-no-files-found: ignore
