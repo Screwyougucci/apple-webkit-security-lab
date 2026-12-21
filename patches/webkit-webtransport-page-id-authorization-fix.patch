@@ -1,0 +1,13 @@
+diff --git a/Source/WebKit/NetworkProcess/NetworkConnectionToWebProcess.cpp b/Source/WebKit/NetworkProcess/NetworkConnectionToWebProcess.cpp
+index 0000000000000000000000000000000000000000..0000000000000000000000000000000000000000 100644
+--- a/Source/WebKit/NetworkProcess/NetworkConnectionToWebProcess.cpp
++++ b/Source/WebKit/NetworkProcess/NetworkConnectionToWebProcess.cpp
+@@ -2523,6 +2523,12 @@ void NetworkConnectionToWebProcess::initializeWebTransportSession(WebTransportS
+     MESSAGE_CHECK_COMPLETION(areValidWebTransportHeaders(additionalHeaders), completionHandler(std::nullopt));
+ 
++    if (!NetworkProcess::singleton().allowsWebPageProxyIdentifier(m_webProcessIdentifier, pageID)) {
++        RELEASE_LOG_ERROR(IPC, "initializeWebTransportSession: dropping request from process %" PRIu64 " for pageID not in allow-list", m_webProcessIdentifier.toUInt64());
++        return completionHandler(std::nullopt);
++    }
++
+     RefPtr session = NetworkTransportSession::create(*this, identifier, WTF::move(url), WTF::move(options), WTF::move(additionalHeaders), WTF::move(pageID), WTF::move(clientOrigin));
