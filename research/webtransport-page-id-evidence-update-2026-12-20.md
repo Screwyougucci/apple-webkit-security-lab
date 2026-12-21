@@ -79,3 +79,41 @@ The test script performs a CoreIPC serializer preflight, uses the attacker's rea
 Static CI for the direct-HTTPS patch passed 51 source assertions, with one expected-red page-ID authorization check: https://github.com/Screwyougucci/apple-webkit-security-lab/actions/runs/50660855365.
 
 The native workflow initially built only the TestWebKitAPI scheme, which failed in generated-header setup because `generate-platform-args` was absent from the build products. The workflow now builds the normal WebKit framework/developer headers first, then runs `build-api-tests`, then the named API test. The latest bootstrap-corrected run is https://github.com/Screwyougucci/apple-webkit-security-lab/actions/runs/50661148830; the macOS runner remains in checkout and has not reached patch application, compilation, or test execution. No native compile or runtime reproduction has yet succeeded.
+
+## Receiver-side page-ID guard patch and verification update — 2026-12-21
+
+A minimal fix patch is now available at `patches/webkit-webtransport-page-id-authorization-fix.patch`. It checks:
+
+```cpp
+NetworkProcess::singleton().allowsWebPageProxyIdentifier(m_webProcessIdentifier, pageID)
+```
+
+before `NetworkTransportSession::create()`. A foreign or stale page identifier is logged and the async initializer completes with `std::nullopt`. This matches the established WebSocket receiver behavior: drop the invalid cross-process reference rather than terminate the WebContent process with a message check.
+
+### Source-level before/after result
+
+GitHub Actions run #74:
+https://github.com/Screwyougucci/apple-webkit-security-lab/actions/runs/50857101798
+
+- Both the native test patch and the authorization patch pass `git apply --check` against the checked-out WebKit main source.
+- On unpatched source, the page-ID guard test produces the expected red result: 1 pass, 1 fail, with the missing-authorization assertion.
+- After applying the authorization patch, the same test produces 2 passes, 0 failures.
+- The surrounding source audits and patch-shape checks pass.
+
+This is source-level verification only. It does not establish that a real WebTransport server-trust challenge reaches a foreign WKWebView at runtime.
+
+### Native build and regression runs
+
+Run #15 exposed an unrelated host compiler failure with Xcode 26.6:
+`WKSharingServicePickerDelegate.swift:153` failed to convert Swift `Span<UInt8>` to the C++ `std::span<const unsigned char>` bridge type.
+
+The native workflow now selects Xcode 26.5 on the macOS 26 runner, preserves the complete build log, and extracts compiler errors into the Actions output.
+
+- Run #16 is the unpatched native baseline. It applies the test patch only and is currently building WebKit.
+- Run #17 applies both the test patch and the page-ID authorization fix before building and running the same targeted native regression test.
+
+Run #16: https://github.com/Screwyougucci/apple-webkit-security-lab/actions/runs/50856016438  
+Run #17: https://github.com/Screwyougucci/apple-webkit-security-lab/actions/runs/50857422499
+
+Neither native run has produced a runtime test result as of this update. The vulnerability remains a source-confirmed candidate, not a runtime-proven exploit.
+
