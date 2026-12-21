@@ -110,4 +110,9 @@ jobs:
           fi
           grep -q "# pass 1" "$RUNNER_TEMP/webtransport-guard-baseline.log"
           grep -q "# fail 1" "$RUNNER_TEMP/webtransport-guard-baseline.log"
+
+          # Apply the proposed receiver-side guard and verify the baseline
+          # missing-authorization assertion now passes on the patched source.
+          git -C "$RUNNER_TEMP/WebKit" apply "$GITHUB_WORKSPACE/patches/webkit-webtransport-page-id-authorization-fix.patch"
+          node --test tests/webtransport-origin-ipc-guard.test.js
           node --test tests/lna-mainframe-classification-audit.test.js
