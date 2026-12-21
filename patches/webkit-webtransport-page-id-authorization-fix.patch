@@ -2,7 +2,7 @@ diff --git a/Source/WebKit/NetworkProcess/NetworkConnectionToWebProcess.cpp b/So
 index 0000000000000000000000000000000000000000..0000000000000000000000000000000000000000 100644
 --- a/Source/WebKit/NetworkProcess/NetworkConnectionToWebProcess.cpp
 +++ b/Source/WebKit/NetworkProcess/NetworkConnectionToWebProcess.cpp
-@@ -2523,6 +2523,12 @@ void NetworkConnectionToWebProcess::initializeWebTransportSession(WebTransportS
+@@ -2524,3 +2524,8 @@ void NetworkConnectionToWebProcess::initializeWebTransportSession(WebTransportS
      MESSAGE_CHECK_COMPLETION(areValidWebTransportHeaders(additionalHeaders), completionHandler(std::nullopt));
  
 +    if (!NetworkProcess::singleton().allowsWebPageProxyIdentifier(m_webProcessIdentifier, pageID)) {
