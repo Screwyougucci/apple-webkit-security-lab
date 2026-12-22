@@ -127,3 +127,43 @@ The Xcode 27 fixed run #22 and unpatched baseline run #5 were both marked cancel
 The fixed job was subsequently queued for retry. Its retry must be checked separately; do not treat the original cancelled attempt as evidence.
 
 The source-level guard remains separate evidence: it verifies the missing authorization check in upstream source and verifies that the proposed patch adds the check before session creation. It does not prove runtime exploitability. Current conclusion remains **source-confirmed candidate; native reproduction pending**. The only hypothesized impact in this test is cross-page server-trust challenge routing after a compromised WebContent process can send forged IPC. No broader impact has been demonstrated.
+
+
+## Impact boundary assessment (2026-12-22)
+
+### Source-confirmed routing chain
+
+1. `NetworkConnectionToWebProcess::initializeWebTransportSession` accepts the WebContent-supplied `pageID` and passes it into `NetworkTransportSession::create`. The current handler does not call `allowsWebPageProxyIdentifier(m_webProcessIdentifier, pageID)`.
+2. On Cocoa, the WebTransport TLS verifier carries that same `pageID` into `AuthenticationManager::didReceiveAuthenticationChallenge` for the server-trust challenge.
+3. `AuthenticationManager` forwards the page ID to the UI process in `NetworkProcessProxy::DidReceiveAuthenticationChallenge`.
+4. `NetworkProcessProxy::didReceiveAuthenticationChallenge` resolves it with `WebProcessProxy::webPage(pageID)`. That overload returns `globalPageMap().get(pageID)`; it does not take or verify the originating WebContent process.
+5. If the ID resolves, `WebPageProxy::didReceiveAuthenticationChallengeProxy` invokes that page's navigation client. On Cocoa this can reach that WKWebView's navigation delegate.
+
+The WebSocket IPC receiver has a process-ownership allow-list check for its page ID. The WebTransport initializer currently lacks the analogous check. The proposed fix adds it before session construction and rejects the request with an empty optional result.
+
+### What a successful native reproduction would establish
+
+The test is designed to establish all of the following, not just a source-text pattern:
+
+- An attacker WebContent process can send the real WebTransport initializer IPC with its own page ID and successfully reach its own TLS challenge delegate (positive control).
+- The same sender can supply a different, live victim page ID.
+- On an unpatched build, the victim WKWebView's authentication-challenge delegate is called for that attacker-created connection; the controlled test delegate accepts the test certificate, allowing the handshake/server session to complete.
+- On the fixed build, the foreign page ID is rejected before a NetworkTransportSession is created, while the own-page positive control still succeeds.
+
+Only the final two bullets together demonstrate the tested cross-page runtime behavior and that the proposed guard prevents it. Source audits and successful patch application are not native reproduction.
+
+### Impact limits and preconditions
+
+- **Precondition:** the sender must already be able to send forged WebKit IPC as a WebContent process, such as after a separate renderer compromise or equivalent IPC-test capability. Ordinary page JavaScript has not been shown to forge this IPC or choose arbitrary page IDs.
+- **Demonstrated candidate impact:** wrong-page delivery of a WebTransport server-trust challenge into another live WKWebView's navigation delegate. If that app delegate grants the trust challenge, its decision can allow the attacker's WebTransport TLS handshake to proceed.
+- **Conditional risk:** application-specific TLS trust-policy confusion or bypass where the victim WKWebView's delegate is more permissive than the attacker's intended page context. Default certificate validation should still reject an invalid certificate when the delegate performs default handling; the routing bug alone is not proof that invalid certificates are universally accepted.
+- **Not demonstrated:** victim DOM or storage reads, cookie/password theft, client-certificate/private-key disclosure, arbitrary native code execution, renderer-to-renderer messaging, sandbox escape, or OS compromise. The inspected WebTransport Cocoa callback in this path constructs a server-trust challenge; no client-certificate disclosure is established by this test.
+
+Do not assign a severity score or call this a confirmed exploitable WebKit vulnerability until the current native baseline and fixed runs complete and their logs show the expected assertions. Even if the baseline reproduces, describe the result narrowly as a compromised-WebContent-to-cross-page server-trust-delegate routing issue unless further independent evidence establishes more.
+
+### Current validation status
+
+- Source audit #88: passed, including patch-application and native harness source checks: https://github.com/Screwyougucci/apple-webkit-security-lab/actions/runs/51143252532
+- Earlier native baseline #7: failed before build/test because the shell tried to execute a non-executable runner script directly. It is not a reproduction result: https://github.com/Screwyougucci/apple-webkit-security-lab/actions/runs/51141704708
+- Older fixed build #22: still building WebKit with the earlier test-patch revision; it is not the current combined baseline/fixed test: https://github.com/Screwyougucci/apple-webkit-security-lab/actions/runs/51136930890
+- Current combined native run #32: queued; it invokes the runner through `bash` and is the run to use for baseline-versus-fixed runtime evidence: https://github.com/Screwyougucci/apple-webkit-security-lab/actions/runs/51142913820
