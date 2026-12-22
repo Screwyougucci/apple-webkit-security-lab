@@ -16,7 +16,7 @@ jobs:
   native-webtransport:
     # Current WebKit's third-party build flags require a newer Clang than Xcode 16.4.
     # Use the GitHub-hosted macOS 26 image, which ships Xcode 26.
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 360
     steps:
       - name: Check out the research lab
@@ -45,13 +45,9 @@ jobs:
           git -C WebKit apply ../patches/webkit-webtransport-page-id-authorization-fix.patch
           git -C WebKit diff --check
 
-      - name: Select supported Xcode toolchain
+      - name: Verify Xcode 27 toolchain
         shell: bash
         run: |
-          # Xcode 26.3 triggers ANGLE thread-safety -Werror diagnostics.
-          # Xcode 26.5 passes that path; --no-service-controls below omits the
-          # unrelated Swift/C++ Span bridge in optional sharing-services code.
-          sudo xcode-select -s /Applications/Xcode_26.5.app/Contents/Developer
           xcodebuild -version
           swift --version
           xcode-select -p
