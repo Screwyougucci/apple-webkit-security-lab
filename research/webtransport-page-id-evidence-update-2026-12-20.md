@@ -119,11 +119,17 @@ Neither native run has produced a runtime test result as of this update. The vul
 
 ### CI-only build compatibility isolation — 2026-12-21
 
-Both Xcode 26.5 native attempts failed at the unrelated `WKSharingServicePickerDelegate.swift:153` Swift/C++ span bridge. Current WebKit source wraps that file in `#if ENABLE_SERVICE_CONTROLS`; service controls are unrelated to WebTransport. WebKit's `Tools/Scripts/webkitperl/FeatureList.pm` exposes the development-build option `--no-service-controls`, and `webkitdirs.pm` maps `--no-<feature>` to the corresponding disabled feature define.
+Native build artifacts identified two unrelated toolchain blockers before TestWebKitAPI compilation:
 
-The native fixed and unpatched workflows now select Xcode 26.3 and build both WebKit and TestWebKitAPI with `--no-service-controls` (plus `--no-swiftbrowser`). This omits only the unrelated optional sharing-service code from the test build; it does not modify WebTransport or the proposed guard.
+1. Xcode 26.5 compiles the optional `ENABLE_SERVICE_CONTROLS` source `WKSharingServicePickerDelegate.swift`, which currently fails Swift/C++ `Span<UInt8>` to `std::span<const unsigned char>` conversion.
+2. Xcode 26.3 instead fails in third-party ANGLE `SimpleMutex.h`: `std::mutex` is not accepted as an annotated capability by its thread-safety attributes, and the warnings are treated as errors.
 
-- Fixed native build: run #19 — https://github.com/Screwyougucci/apple-webkit-security-lab/actions/runs/50976118784
-- Unpatched native baseline: run #2 — https://github.com/Screwyougucci/apple-webkit-security-lab/actions/runs/50976123990
+The supported solution is to use Xcode 26.5 (which got through ANGLE in prior builds) and pass WebKit's documented development-build option `--no-service-controls` to both `build-webkit` and `build-api-tests`. This excludes only the unrelated optional service-controls code from this test build; no WebKit or ANGLE source is modified, and the WebTransport implementation/test remain enabled.
 
-These runs were still in the WebKit checkout stage at the time of this note. Native runtime proof remains outstanding.
+The paired workflows now use this combination:
+
+- Fixed build: run #21 — https://github.com/Screwyougucci/apple-webkit-security-lab/actions/runs/50977358077
+- Unpatched baseline: run #4 — https://github.com/Screwyougucci/apple-webkit-security-lab/actions/runs/50977365998
+
+At the time of this update both were queued. Runs #19 and baseline #2, which used Xcode 26.3 with service controls disabled, failed in ANGLE before reaching TestWebKitAPI. Native runtime proof remains outstanding.
+
