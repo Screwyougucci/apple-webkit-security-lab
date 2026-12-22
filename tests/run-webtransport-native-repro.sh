@@ -40,7 +40,9 @@ fi
 # into an early-exiting awk can close stdout early and make xcodebuild abort
 # with NSFileHandleOperationException (Broken pipe) on hosted macOS runners.
 XCODE_VERSION_OUTPUT="$(xcodebuild -version)"
-XCODE_VERSION_LINE="${XCODE_VERSION_OUTPUT%%
+IFS= read -r XCODE_VERSION_LINE <<< "$XCODE_VERSION_OUTPUT"
+XCODE_VERSION="${XCODE_VERSION_LINE#Xcode }"
+XCODE_MAJOR="${XCODE_VERSION%%.*}"
 if [[ -z "$XCODE_MAJOR" || "$XCODE_MAJOR" -lt 27 ]]; then
     echo "WebKit main requires Xcode 27 or later; found ${XCODE_VERSION:-unknown}." >&2
     exit 2
