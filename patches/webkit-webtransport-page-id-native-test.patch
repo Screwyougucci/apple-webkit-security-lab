@@ -18,7 +18,7 @@ index c7f30b878fac4ebd29c128ec895c9f28c491aeb7..00000000000000000000000000000000
 +#include <atomic>
  #import <WebKit/WKWebsiteDataStorePrivate.h>
  #import <WebKit/_WKInternalDebugFeature.h>
-@@ -1313,2 +1316,160 @@
+@@ -1313,2 +1316,163 @@
  }
 +static NSString *initializeWebTransportSessionScript(uint16_t port, uint16_t clientOriginPort, uint64_t pageProxyIdentifier, uint64_t sessionIdentifier)
 +{
@@ -52,7 +52,10 @@ index c7f30b878fac4ebd29c128ec895c9f28c491aeb7..00000000000000000000000000000000
 +        "    new Promise(resolve => CoreIPC.Networking.NetworkConnectionToWebProcess.InitializeWebTransportSession(0, messageArguments, resolve)),"
 +        "    new Promise(resolve => setTimeout(() => resolve('timeout'), 10000))]);"
 +        "if (reply === 'timeout') return 'timeout';"
-+        "const accepted = reply !== null && reply !== undefined;"
++        "if (!definition.replyArguments || definition.replyArguments.length !== 1) throw new Error('Unexpected InitializeWebTransportSession reply schema');"
++        "const replyField = definition.replyArguments[0].name;"
++        "const connectionInfo = reply && reply[replyField];"
++        "const accepted = !!(connectionInfo && Object.prototype.hasOwnProperty.call(connectionInfo, 'optionalValue'));"
 +        "if (accepted) CoreIPC.Networking.NetworkConnectionToWebProcess.DestroyWebTransportSession(0, { identifier });"
 +        "return accepted ? 'accepted' : 'rejected';",
 +        static_cast<unsigned>(clientOriginPort),
