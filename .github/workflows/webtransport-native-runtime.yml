@@ -16,8 +16,7 @@ permissions:
 
 jobs:
   native-webtransport:
-    # Current WebKit's third-party build flags require a newer Clang than Xcode 16.4.
-    # Use the GitHub-hosted macOS 26 image, which ships Xcode 26.
+    # Current WebKit requires Xcode 27+. The native job needs the xcode-27 image.
     runs-on: xcode-27
     timeout-minutes: 360
     steps:
@@ -47,5 +46,5 @@ jobs:
             WebKit/WebKitBuild/Release/*.xcresult
             WebKit/WebKitBuild/Release/**/*.log
             WebKit/WebKitBuild/Release/**/*.json
-            ${{ runner.temp }}/webkit-build.log
+            ${{ runner.temp }}/*.log
           if-no-files-found: ignore
