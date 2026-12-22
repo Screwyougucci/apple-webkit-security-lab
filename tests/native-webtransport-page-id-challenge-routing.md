@@ -98,13 +98,13 @@ A one-command native runner is available at [run-webtransport-native-repro.sh](r
 Run the unpatched baseline:
 
 ```sh
-tests/run-webtransport-native-repro.sh --baseline --webkit-dir ../WebKit
+bash tests/run-webtransport-native-repro.sh --baseline --webkit-dir ../WebKit
 ```
 
 Run the proposed authorization fix:
 
 ```sh
-tests/run-webtransport-native-repro.sh --fixed --webkit-dir ../WebKit
+bash tests/run-webtransport-native-repro.sh --fixed --webkit-dir ../WebKit
 ```
 
 The baseline mode only counts as a reproduction when the native test fails at the expected `victimReceivedChallenge` assertion. A build failure, serializer failure, timeout, or unrelated assertion is reported as inconclusive. The fixed mode passes only when the complete native test passes, including its own-page positive control.
