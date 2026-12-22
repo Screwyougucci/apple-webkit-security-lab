@@ -33,10 +33,10 @@ jobs:
           fetch-depth: 1
           lfs: true
 
-      - name: Run fixed native WebTransport reproduction
+      - name: Reproduce on baseline, then verify the fix
         shell: bash
         run: |
-          tests/run-webtransport-native-repro.sh --fixed --webkit-dir WebKit
+          tests/run-webtransport-native-repro.sh --both --webkit-dir WebKit
 
       - name: Preserve native test result bundle and logs
         if: always()
