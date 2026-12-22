@@ -39,7 +39,7 @@ jobs:
       - name: Reproduce on baseline, then verify the fix
         shell: bash
         run: |
-          tests/run-webtransport-native-repro.sh --both --webkit-dir WebKit
+          bash tests/run-webtransport-native-repro.sh --both --webkit-dir WebKit
 
       - name: Preserve native test result bundle and logs
         if: always()
