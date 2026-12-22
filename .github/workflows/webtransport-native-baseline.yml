@@ -1,0 +1,94 @@
+name: WebTransport native unpatched baseline
+
+on:
+  push:
+    branches:
+      - audit/webtransport-origin-ipc-guard
+    paths:
+      - "patches/webkit-webtransport-page-id-native-test.patch"
+      - ".github/workflows/webtransport-native-baseline.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  native-baseline:
+    runs-on: macos-26
+    timeout-minutes: 360
+    steps:
+      - name: Check out the research lab
+        uses: actions/checkout@v4
+
+      - name: Check out current WebKit
+        uses: actions/checkout@v4
+        with:
+          repository: WebKit/WebKit
+          ref: main
+          path: WebKit
+          fetch-depth: 1
+          lfs: true
+
+      - name: Apply native regression test only (unpatched baseline)
+        shell: bash
+        run: |
+          git -C WebKit apply --check ../patches/webkit-webtransport-page-id-native-test.patch
+          git -C WebKit apply ../patches/webkit-webtransport-page-id-native-test.patch
+          git -C WebKit diff --check
+
+      - name: Select Xcode 26.3
+        shell: bash
+        run: |
+          sudo xcode-select -s /Applications/Xcode_26.3.app/Contents/Developer
+          xcodebuild -version
+          swift --version
+          xcode-select -p
+
+      - name: Configure WebKit
+        run: Tools/Scripts/set-webkit-configuration --release --xcode
+        working-directory: WebKit
+
+      - name: Build WebKit framework and developer headers
+        shell: bash
+        run: |
+          set +e
+          Tools/Scripts/build-webkit --release --no-swiftbrowser > "$RUNNER_TEMP/webkit-build.log" 2>&1
+          build_status=$?
+          echo "build-webkit exit code: $build_status"
+          if [ "$build_status" -ne 0 ]; then
+            echo "::group::Likely build errors"
+            grep -n -B 4 -A 8 -E '(^|[[:space:]])(fatal )?error:|FAILED:|CMake Error|ninja: build stopped|BUILD FAILED|\*\* BUILD FAILED \*\*' "$RUNNER_TEMP/webkit-build.log" | tail -n 240 || true
+            echo "::endgroup::"
+            echo "::group::Build log tail"
+            tail -n 100 "$RUNNER_TEMP/webkit-build.log"
+            echo "::endgroup::"
+          else
+            tail -n 60 "$RUNNER_TEMP/webkit-build.log"
+          fi
+          exit "$build_status"
+        working-directory: WebKit
+
+      - name: Build TestWebKitAPI
+        run: Tools/Scripts/build-api-tests --release
+        working-directory: WebKit
+
+      - name: Run foreign-page-ID regression on unpatched WebKit
+        run: |
+          set +e
+          Tools/Scripts/run-api-tests --release --webkit-only --build --timeout 120 WebTransport.ForeignPageProxyIdentifierCannotRouteServerTrustChallenge
+          test_status=$?
+          set -e
+          echo "Unpatched native test exit code: $test_status"
+          exit "$test_status"
+        working-directory: WebKit
+
+      - name: Preserve native build and test logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: webtransport-unpatched-native-results
+          path: |
+            ${{ runner.temp }}/webkit-build.log
+            WebKit/WebKitBuild/Release/*.xcresult
+            WebKit/WebKitBuild/Release/**/*.log
+            WebKit/WebKitBuild/Release/**/*.json
+          if-no-files-found: ignore
