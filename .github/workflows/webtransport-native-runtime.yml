@@ -7,6 +7,8 @@ on:
       - audit/webtransport-origin-ipc-guard
     paths:
       - "patches/webkit-webtransport-page-id-native-test.patch"
+      - "patches/webkit-webtransport-page-id-authorization-fix.patch"
+      - "tests/run-webtransport-native-repro.sh"
       - ".github/workflows/webtransport-native-runtime.yml"
 
 permissions:
@@ -31,63 +33,10 @@ jobs:
           fetch-depth: 1
           lfs: true
 
-      - name: Check and apply native test patch
+      - name: Run fixed native WebTransport reproduction
         shell: bash
         run: |
-          git -C WebKit apply --check ../patches/webkit-webtransport-page-id-native-test.patch
-          git -C WebKit apply ../patches/webkit-webtransport-page-id-native-test.patch
-          git -C WebKit diff --check
-
-      - name: Apply WebTransport page-ID authorization fix
-        shell: bash
-        run: |
-          git -C WebKit apply --check ../patches/webkit-webtransport-page-id-authorization-fix.patch
-          git -C WebKit apply ../patches/webkit-webtransport-page-id-authorization-fix.patch
-          git -C WebKit diff --check
-
-      - name: Verify Xcode 27 toolchain
-        shell: bash
-        run: |
-          xcodebuild -version
-          swift --version
-          xcode-select -p
-
-      - name: Record WebKit build configuration
-        run: |
-          Tools/Scripts/set-webkit-configuration --release --xcode
-        working-directory: WebKit
-
-      - name: Build WebKit framework and developer headers
-        shell: bash
-        run: |
-          set +e
-          Tools/Scripts/build-webkit --release --no-swiftbrowser --no-service-controls > "$RUNNER_TEMP/webkit-build.log" 2>&1
-          build_status=$?
-          echo "build-webkit exit code: $build_status"
-          if [ "$build_status" -ne 0 ]; then
-            echo "::group::Likely build errors"
-            grep -n -B 4 -A 8 -E '(^|[[:space:]])(fatal )?error:|FAILED:|CMake Error|ninja: build stopped|BUILD FAILED|\*\* BUILD FAILED \*\*' "$RUNNER_TEMP/webkit-build.log" | tail -n 240 || true
-            echo "::endgroup::"
-            echo "::group::Build log tail"
-            tail -n 100 "$RUNNER_TEMP/webkit-build.log"
-            echo "::endgroup::"
-          else
-            tail -n 60 "$RUNNER_TEMP/webkit-build.log"
-          fi
-          exit "$build_status"
-        working-directory: WebKit
-
-      - name: Build TestWebKitAPI and its test support targets
-        shell: bash
-        run: |
-          Tools/Scripts/build-api-tests --release --no-service-controls
-        working-directory: WebKit
-
-      - name: Run the targeted native regression test
-        shell: bash
-        run: |
-          Tools/Scripts/run-api-tests --release --webkit-only --build --timeout 120 WebTransport.ForeignPageProxyIdentifierCannotRouteServerTrustChallenge
-        working-directory: WebKit
+          tests/run-webtransport-native-repro.sh --fixed --webkit-dir WebKit
 
       - name: Preserve native test result bundle and logs
         if: always()
