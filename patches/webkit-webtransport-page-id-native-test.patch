@@ -15,6 +15,7 @@ index c7f30b878fac4ebd29c128ec895c9f28c491aeb7..00000000000000000000000000000000
  #import <WebKit/WKWebViewConfigurationPrivate.h>
 +#import <WebKit/WKWebViewPrivate.h>
 +#import <WebKit/WKWebViewPrivateForTesting.h>
++#include <atomic>
  #import <WebKit/WKWebsiteDataStorePrivate.h>
  #import <WebKit/_WKInternalDebugFeature.h>
 @@ -1313,2 +1316,154 @@
@@ -51,8 +52,9 @@ index c7f30b878fac4ebd29c128ec895c9f28c491aeb7..00000000000000000000000000000000
 +        "    new Promise(resolve => CoreIPC.Networking.NetworkConnectionToWebProcess.InitializeWebTransportSession(0, messageArguments, resolve)),"
 +        "    new Promise(resolve => setTimeout(() => resolve('timeout'), 10000))]);"
 +        "if (reply === 'timeout') return 'timeout';"
-+        "CoreIPC.Networking.NetworkConnectionToWebProcess.DestroyWebTransportSession(0, { identifier });"
-+        "return 'reply';",
++        "const accepted = reply !== null && reply !== undefined;"
++        "if (accepted) CoreIPC.Networking.NetworkConnectionToWebProcess.DestroyWebTransportSession(0, { identifier });"
++        "return accepted ? 'accepted' : 'rejected';",
 +        static_cast<unsigned>(clientOriginPort),
 +        static_cast<unsigned long long>(sessionIdentifier),
 +        static_cast<unsigned>(port),
@@ -128,7 +130,7 @@ index c7f30b878fac4ebd29c128ec895c9f28c491aeb7..00000000000000000000000000000000
 +    EXPECT_NE([attackerView _webProcessIdentifier], [victimView _webProcessIdentifier]);
 +    EXPECT_NE(attackerPageProxyIdentifier, victimPageProxyIdentifier);
 +
-+    auto sendInitialize = [&](uint16_t port, uint64_t pageProxyIdentifier, uint64_t sessionIdentifier) {
++    auto sendInitialize = [&](uint16_t port, uint64_t pageProxyIdentifier, uint64_t sessionIdentifier) -> RetainPtr<NSString> {
 +        expectedChallengePort = port;
 +        NSString *script = initializeWebTransportSessionScript(port, pageServerPort, pageProxyIdentifier, sessionIdentifier);
 +        __block bool completed = false;
@@ -138,19 +140,23 @@ index c7f30b878fac4ebd29c128ec895c9f28c491aeb7..00000000000000000000000000000000
 +            completed = true;
 +        }];
 +        Util::run(&completed);
-+        EXPECT_WK_STREQ(scriptResult.get(), "reply");
++        return scriptResult;
 +    };
 +
 +    // Positive control: an authorized session from the attacker process must challenge
 +    // the attacker's own navigation delegate.
-+    bool ownServerAcceptedSession = false;
++    std::atomic<bool> ownServerAcceptedSession { false };
 +    WebTransportServer ownPageServer([&](ConnectionGroup group) -> ConnectionTask {
-+        ownServerAcceptedSession = true;
++        ownServerAcceptedSession.store(true);
 +        co_await group.awaitableFailure();
 +    });
-+    sendInitialize(ownPageServer.port(), attackerPageProxyIdentifier, 900001);
++    RetainPtr ownResult = sendInitialize(ownPageServer.port(), attackerPageProxyIdentifier, 900001);
++    EXPECT_WK_STREQ(ownResult.get(), "accepted");
++    EXPECT_TRUE(Util::waitFor([&] {
++        return attackerReceivedChallenge && ownServerAcceptedSession.load();
++    }, 20));
 +    EXPECT_TRUE(attackerReceivedChallenge);
-+    EXPECT_TRUE(ownServerAcceptedSession);
++    EXPECT_TRUE(ownServerAcceptedSession.load());
 +    EXPECT_FALSE(victimReceivedChallenge);
 +
 +    attackerReceivedChallenge = false;
@@ -160,15 +166,16 @@ index c7f30b878fac4ebd29c128ec895c9f28c491aeb7..00000000000000000000000000000000
 +    // On the unpatched baseline, the victim delegate is expected to receive this
 +    // challenge and the EXPECT_FALSE below should fail. The receiver-side fix should
 +    // reject the IPC before creating a NetworkTransportSession.
-+    bool foreignServerAcceptedSession = false;
++    std::atomic<bool> foreignServerAcceptedSession { false };
 +    WebTransportServer foreignPageServer([&](ConnectionGroup group) -> ConnectionTask {
-+        foreignServerAcceptedSession = true;
++        foreignServerAcceptedSession.store(true);
 +        co_await group.awaitableFailure();
 +    });
-+    sendInitialize(foreignPageServer.port(), victimPageProxyIdentifier, 900002);
++    RetainPtr foreignResult = sendInitialize(foreignPageServer.port(), victimPageProxyIdentifier, 900002);
++    EXPECT_WK_STREQ(foreignResult.get(), "rejected");
 +    EXPECT_FALSE(victimReceivedChallenge);
 +    EXPECT_FALSE(attackerReceivedChallenge);
-+    EXPECT_FALSE(foreignServerAcceptedSession);
++    EXPECT_FALSE(foreignServerAcceptedSession.load());
 +}
 +
  } // namespace TestWebKitAPI
