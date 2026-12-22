@@ -107,6 +107,12 @@ Run the proposed authorization fix:
 bash tests/run-webtransport-native-repro.sh --fixed --webkit-dir ../WebKit
 ```
 
+Run both sequentially in one WebKit checkout (the GitHub Actions workflow uses this mode to avoid requesting two macOS runners):
+
+```sh
+bash tests/run-webtransport-native-repro.sh --both --webkit-dir ../WebKit
+```
+
 The baseline mode only counts as a reproduction when the native test fails at the expected `victimReceivedChallenge` assertion. A build failure, serializer failure, timeout, or unrelated assertion is reported as inconclusive. The fixed mode passes only when the complete native test passes, including its own-page positive control.
 
 The runner applies the native test patch itself. In fixed mode it also applies `patches/webkit-webtransport-page-id-authorization-fix.patch`. Use a fresh WebKit checkout for each mode; do not run both modes on the same already-patched checkout.
