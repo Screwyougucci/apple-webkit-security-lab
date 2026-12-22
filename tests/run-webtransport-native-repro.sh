@@ -74,6 +74,23 @@ build_webkit() {
         tail -n 35 "$log"
     else
         local status=$?
+        # Xcode 27's explicit-module CAS can occasionally lose a PCM object
+        # during a large parallel WebKit build. Retry once with only the
+        # disposable compiler/module caches cleared; preserve the first log.
+        if grep -qE 'missing module cache key|module file is not available in the CAS' "$log"; then
+            echo "Detected a missing Swift/Clang module-cache object; preserving the failed log and retrying once with clean caches." >&2
+            mv "$log" "$log.first-attempt-failed"
+            rm -rf "$HOME/Library/Developer/Xcode/DerivedData/CompilationCache.noindex"
+            rm -rf "$WEBKIT_DIR/WebKitBuild/SwiftExplicitPrecompiledModules"
+            if "$WEBKIT_DIR/Tools/Scripts/build-webkit" --release --no-swiftbrowser --no-service-controls >"$log" 2>&1; then
+                echo "WebKit build succeeded on clean-cache retry ($phase)."
+                tail -n 35 "$log"
+                return 0
+            else
+                status=$?
+                echo "Clean-cache retry also failed ($phase), exit code $status." >&2
+            fi
+        fi
         echo "build-webkit ($phase) failed with exit code $status" >&2
         grep -n -B 3 -A 6 -E '(^|[[:space:]])(fatal )?error:|FAILED:|CMake Error|ninja: build stopped|BUILD FAILED|\\*\\* BUILD FAILED \\*\\*' "$log" | tail -n 180 || true
         tail -n 100 "$log" >&2
