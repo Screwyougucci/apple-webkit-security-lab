@@ -117,3 +117,13 @@ Run #17: https://github.com/Screwyougucci/apple-webkit-security-lab/actions/runs
 
 Neither native run has produced a runtime test result as of this update. The vulnerability remains a source-confirmed candidate, not a runtime-proven exploit.
 
+### CI-only build compatibility isolation — 2026-12-21
+
+Both Xcode 26.5 native attempts failed at the unrelated `WKSharingServicePickerDelegate.swift:153` Swift/C++ span bridge. Current WebKit source wraps that file in `#if ENABLE_SERVICE_CONTROLS`; service controls are unrelated to WebTransport. WebKit's `Tools/Scripts/webkitperl/FeatureList.pm` exposes the development-build option `--no-service-controls`, and `webkitdirs.pm` maps `--no-<feature>` to the corresponding disabled feature define.
+
+The native fixed and unpatched workflows now select Xcode 26.3 and build both WebKit and TestWebKitAPI with `--no-service-controls` (plus `--no-swiftbrowser`). This omits only the unrelated optional sharing-service code from the test build; it does not modify WebTransport or the proposed guard.
+
+- Fixed native build: run #19 — https://github.com/Screwyougucci/apple-webkit-security-lab/actions/runs/50976118784
+- Unpatched native baseline: run #2 — https://github.com/Screwyougucci/apple-webkit-security-lab/actions/runs/50976123990
+
+These runs were still in the WebKit checkout stage at the time of this note. Native runtime proof remains outstanding.
