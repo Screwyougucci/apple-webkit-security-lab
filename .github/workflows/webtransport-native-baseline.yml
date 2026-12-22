@@ -2,6 +2,13 @@ name: WebTransport native unpatched baseline
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - audit/webtransport-origin-ipc-guard
+    paths:
+      - "patches/webkit-webtransport-page-id-native-test.patch"
+      - "tests/run-webtransport-native-repro.sh"
+      - ".github/workflows/webtransport-native-baseline.yml"
 
 permissions:
   contents: read
