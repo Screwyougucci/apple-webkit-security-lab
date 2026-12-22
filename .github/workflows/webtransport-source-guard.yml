@@ -16,9 +16,9 @@ permissions:
 
 jobs:
   source-audit:
-    # macos-14 has been retired. This hosted runner is used for source inspection;
-    # it does not build WebKit or prove exploitability.
-    runs-on: macos-15
+    # This lane only clones source and runs Node assertions; it does not build WebKit.
+    # Keep it on Linux so it does not depend on the constrained hosted macOS pool.
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
       - name: Check out the research harness
@@ -87,6 +87,9 @@ jobs:
         run: |
           git -C "$RUNNER_TEMP/WebKit" apply --check "$GITHUB_WORKSPACE/patches/webkit-webtransport-page-id-native-test.patch"
           git -C "$RUNNER_TEMP/WebKit" apply --check "$GITHUB_WORKSPACE/patches/webkit-webtransport-page-id-authorization-fix.patch"
+
+      - name: Check native runner script syntax
+        run: bash -n tests/run-webtransport-native-repro.sh
 
       - name: Run source-boundary audit tests
         env:
