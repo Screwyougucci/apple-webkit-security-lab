@@ -94,3 +94,10 @@ test("native regression fixture avoids TCP-only HTTPS proxies and matches the at
   assert.ok(patch.includes("const clientOriginPort = %u;"));
   assert.ok(patch.includes("host: { stringCopy: 'localhost' }, port: { optionalValue: clientOriginPort }"));
 });
+
+test("native workflows invoke the runner through bash because repository files are not executable", () => {
+  const runtimeWorkflow = fs.readFileSync(path.join(__dirname, "..", ".github", "workflows", "webtransport-native-runtime.yml"), "utf8");
+  const baselineWorkflow = fs.readFileSync(path.join(__dirname, "..", ".github", "workflows", "webtransport-native-baseline.yml"), "utf8");
+  assert.ok(runtimeWorkflow.includes("bash tests/run-webtransport-native-repro.sh --both --webkit-dir WebKit"));
+  assert.ok(baselineWorkflow.includes("bash tests/run-webtransport-native-repro.sh --baseline --webkit-dir WebKit"));
+});
