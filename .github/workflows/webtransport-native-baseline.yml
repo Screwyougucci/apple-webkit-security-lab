@@ -26,7 +26,7 @@ jobs:
       - name: Run unpatched native WebTransport reproduction
         shell: bash
         run: |
-          tests/run-webtransport-native-repro.sh --baseline --webkit-dir WebKit
+          bash tests/run-webtransport-native-repro.sh --baseline --webkit-dir WebKit
 
       - name: Preserve native build and test logs
         if: always()
