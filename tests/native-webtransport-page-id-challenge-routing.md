@@ -91,12 +91,33 @@ The forged IPC's `ClientOrigin` is set to the attacker's actual `https://localho
 
 The positive control first sends a session using the attacker's own page ID and expects the attacker's server-trust delegate to run. The foreign-ID case then sends the victim's real page ID and expects neither delegate nor the local server to observe a session. Against unpatched WebKit, the test is designed to fail if the victim challenge is routed cross-page.
 
-## Hosted native workflow and current result
+## Reproduction runner and current CI status
 
-The native workflow is [webtransport-native-runtime.yml](../.github/workflows/webtransport-native-runtime.yml). The first attempts successfully applied the test patch but failed before test execution because the TestWebKitAPI-only build lacked WebKit's generated developer-header/script tree (`generate-platform-args` was missing under `WebKitBuild/Release/usr/local/include/wtf/Scripts`).
+A one-command native runner is available at [run-webtransport-native-repro.sh](run-webtransport-native-repro.sh). It requires macOS with Xcode 27 or later and a clean WebKit checkout matching the patch base.
 
-The workflow was updated to follow the expected bootstrap order: build the normal WebKit framework/developer headers first with `Tools/Scripts/build-webkit --release`, then build API tests with `Tools/Scripts/build-api-tests --release`, then run the targeted `run-api-tests --webkit-only` case.
+Run the unpatched baseline:
 
-Current native run: https://github.com/Screwyougucci/apple-webkit-security-lab/actions/runs/50661148830. At the time of this update, the hosted macOS 15 runner is still checking out WebKit; it has not reached patch application or compilation. No native runtime result is available yet.
+```sh
+tests/run-webtransport-native-repro.sh --baseline --webkit-dir ../WebKit
+```
 
-Current direct-HTTPS static audit: https://github.com/Screwyougucci/apple-webkit-security-lab/actions/runs/50660855365. It completed successfully with 51 source assertions passing and one expected-red page-ID authorization assertion.
+Run the proposed authorization fix:
+
+```sh
+tests/run-webtransport-native-repro.sh --fixed --webkit-dir ../WebKit
+```
+
+The baseline mode only counts as a reproduction when the native test fails at the expected `victimReceivedChallenge` assertion. A build failure, serializer failure, timeout, or unrelated assertion is reported as inconclusive. The fixed mode passes only when the complete native test passes, including its own-page positive control.
+
+The runner applies the native test patch itself. In fixed mode it also applies `patches/webkit-webtransport-page-id-authorization-fix.patch`. Use a fresh WebKit checkout for each mode; do not run both modes on the same already-patched checkout.
+
+### Latest hosted CI result (2026-12-22)
+
+The Xcode 27 fixed run #22 and unpatched baseline run #5 were both marked cancelled before a runner was assigned. Their job records show `runner_id: 0`, empty runner names, and no test steps. No native build or reproduction test ran:
+
+- Fixed run: https://github.com/Screwyougucci/apple-webkit-security-lab/actions/runs/51136930890
+- Unpatched baseline: https://github.com/Screwyougucci/apple-webkit-security-lab/actions/runs/51136941933
+
+The fixed job was subsequently queued for retry. Its retry must be checked separately; do not treat the original cancelled attempt as evidence.
+
+The source-level guard remains separate evidence: it verifies the missing authorization check in upstream source and verifies that the proposed patch adds the check before session creation. It does not prove runtime exploitability. Current conclusion remains **source-confirmed candidate; native reproduction pending**. The only hypothesized impact in this test is cross-page server-trust challenge routing after a compromised WebContent process can send forged IPC. No broader impact has been demonstrated.
