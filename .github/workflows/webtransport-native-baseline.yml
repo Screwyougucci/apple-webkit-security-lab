@@ -51,7 +51,7 @@ jobs:
         shell: bash
         run: |
           set +e
-          Tools/Scripts/build-webkit --release --no-swiftbrowser > "$RUNNER_TEMP/webkit-build.log" 2>&1
+          Tools/Scripts/build-webkit --release --no-swiftbrowser --no-service-controls > "$RUNNER_TEMP/webkit-build.log" 2>&1
           build_status=$?
           echo "build-webkit exit code: $build_status"
           if [ "$build_status" -ne 0 ]; then
@@ -68,7 +68,7 @@ jobs:
         working-directory: WebKit
 
       - name: Build TestWebKitAPI
-        run: Tools/Scripts/build-api-tests --release
+        run: Tools/Scripts/build-api-tests --release --no-service-controls
         working-directory: WebKit
 
       - name: Run foreign-page-ID regression on unpatched WebKit
