@@ -48,9 +48,9 @@ jobs:
       - name: Select supported Xcode toolchain
         shell: bash
         run: |
-          # Xcode 26.5 still fails the same unrelated WebKit Swift/C++ Span
-          # bridge in WKSharingServicePickerDelegate.swift. Try the installed
-          # Xcode 26.5 Swift toolchain before considering a targeted build shim.
+          # Xcode 26.3 triggers ANGLE thread-safety -Werror diagnostics.
+          # Xcode 26.5 passes that path; --no-service-controls below omits the
+          # unrelated Swift/C++ Span bridge in optional sharing-services code.
           sudo xcode-select -s /Applications/Xcode_26.5.app/Contents/Developer
           xcodebuild -version
           swift --version
