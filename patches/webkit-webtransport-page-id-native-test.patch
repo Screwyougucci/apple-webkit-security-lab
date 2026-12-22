@@ -9,7 +9,7 @@ index c7f30b878fac4ebd29c128ec895c9f28c491aeb7..00000000000000000000000000000000
  #import "Helpers/cocoa/TestUIDelegate.h"
  #import "Helpers/cocoa/TestWKWebView.h"
  #import "Helpers/cocoa/WebTransportServer.h"
-@@ -42,5 +43,7 @@
+@@ -42,5 +43,8 @@
  #import <Network/Network.h>
  #import <WebKit/WKPreferencesPrivate.h>
  #import <WebKit/WKWebViewConfigurationPrivate.h>
@@ -18,7 +18,7 @@ index c7f30b878fac4ebd29c128ec895c9f28c491aeb7..00000000000000000000000000000000
 +#include <atomic>
  #import <WebKit/WKWebsiteDataStorePrivate.h>
  #import <WebKit/_WKInternalDebugFeature.h>
-@@ -1313,2 +1316,154 @@
+@@ -1313,2 +1316,160 @@
  }
 +static NSString *initializeWebTransportSessionScript(uint16_t port, uint16_t clientOriginPort, uint64_t pageProxyIdentifier, uint64_t sessionIdentifier)
 +{
