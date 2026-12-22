@@ -34,7 +34,7 @@ jobs:
         with:
           name: webtransport-unpatched-native-results
           path: |
-            ${{ runner.temp }}/webkit-build.log
+            ${{ runner.temp }}/*.log
             WebKit/WebKitBuild/Release/*.xcresult
             WebKit/WebKitBuild/Release/**/*.log
             WebKit/WebKitBuild/Release/**/*.json
