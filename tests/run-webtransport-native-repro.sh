@@ -135,10 +135,11 @@ if [[ "$MODE" == "fixed" ]]; then
     if run_targeted_test fixed; then
         echo "PASS: fixed build rejected the foreign page ID and preserved the own-page positive control."
         exit 0
+    else
+        status=$?
+        echo "FAIL: fixed build did not pass the native regression test (exit $status)." >&2
+        exit "$status"
     fi
-    status=$?
-    echo "FAIL: fixed build did not pass the native regression test (exit $status)." >&2
-    exit "$status"
 fi
 
 # Combined mode uses one scarce hosted macOS runner and one checkout. First prove
