@@ -19,6 +19,11 @@ test("native WebTransport patch has an authorized positive control and a foreign
   assert.ok(patch.includes("sendInitialize(foreignPageServer.port(), victimPageProxyIdentifier, 900002)"));
   assert.ok(patch.includes("EXPECT_TRUE(attackerReceivedChallenge)"));
   assert.ok(patch.includes("EXPECT_FALSE(victimReceivedChallenge)"));
+  assert.ok(patch.includes("std::atomic<bool>"));
+  assert.ok(patch.includes("Util::waitFor"));
+  assert.ok(patch.includes("return accepted ? 'accepted' : 'rejected';"));
+  assert.ok(patch.includes('EXPECT_WK_STREQ(ownResult.get(), "accepted")'));
+  assert.ok(patch.includes('EXPECT_WK_STREQ(foreignResult.get(), "rejected")'));
   assert.ok(patch.includes("EXPECT_FALSE(foreignServerAcceptedSession)"));
   assert.ok(patch.includes("co_await group.awaitableFailure()"));
 });
