@@ -21,10 +21,12 @@ test("native WebTransport patch has an authorized positive control and a foreign
   assert.ok(patch.includes("EXPECT_FALSE(victimReceivedChallenge)"));
   assert.ok(patch.includes("std::atomic<bool>"));
   assert.ok(patch.includes("Util::waitFor"));
+  assert.ok(patch.includes("definition.replyArguments[0].name"));
+  assert.ok(patch.includes("Object.prototype.hasOwnProperty.call(connectionInfo, 'optionalValue')"));
   assert.ok(patch.includes("return accepted ? 'accepted' : 'rejected';"));
   assert.ok(patch.includes('EXPECT_WK_STREQ(ownResult.get(), "accepted")'));
   assert.ok(patch.includes('EXPECT_WK_STREQ(foreignResult.get(), "rejected")'));
-  assert.ok(patch.includes("EXPECT_FALSE(foreignServerAcceptedSession)"));
+  assert.ok(patch.includes("EXPECT_FALSE(foreignServerAcceptedSession.load())"));
   assert.ok(patch.includes("co_await group.awaitableFailure()"));
 });
 
