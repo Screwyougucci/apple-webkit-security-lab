@@ -35,10 +35,10 @@ jobs:
           git -C WebKit apply ../patches/webkit-webtransport-page-id-native-test.patch
           git -C WebKit diff --check
 
-      - name: Select Xcode 26.3
+      - name: Select Xcode 26.5
         shell: bash
         run: |
-          sudo xcode-select -s /Applications/Xcode_26.3.app/Contents/Developer
+          sudo xcode-select -s /Applications/Xcode_26.5.app/Contents/Developer
           xcodebuild -version
           swift --version
           xcode-select -p
