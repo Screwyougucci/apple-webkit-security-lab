@@ -77,10 +77,12 @@ build_webkit() {
         # Xcode 27's explicit-module CAS can occasionally lose a PCM object
         # during a large parallel WebKit build. Retry once with only the
         # disposable compiler/module caches cleared; preserve the first log.
-        if grep -qE 'missing module cache key|module file is not available in the CAS' "$log"; then
+        if grep -qE 'missing module cache key|module file is not available in the CAS|No space left on device|failed to allocate to CAS file' "$log"; then
             echo "Detected a missing Swift/Clang module-cache object; preserving the failed log and retrying once with clean caches." >&2
             mv "$log" "$log.first-attempt-failed"
             rm -rf "$HOME/Library/Developer/Xcode/DerivedData/CompilationCache.noindex"
+            rm -rf "$HOME/Library/Developer/Xcode/DerivedData"
+            rm -rf "$HOME/Library/Caches/org.swift.swiftpm"
             rm -rf "$WEBKIT_DIR/WebKitBuild/SwiftExplicitPrecompiledModules"
             if "$WEBKIT_DIR/Tools/Scripts/build-webkit" --release --no-swiftbrowser --no-service-controls >"$log" 2>&1; then
                 echo "WebKit build succeeded on clean-cache retry ($phase)."
