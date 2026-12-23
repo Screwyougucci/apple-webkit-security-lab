@@ -27,6 +27,25 @@ jobs:
       - name: Check out the research lab
         uses: actions/checkout@v4
 
+      - name: Reclaim unused simulator storage for native macOS build
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "Disk usage before cleanup:"
+          df -h /
+          # This job builds and tests native macOS WebKit targets; no iOS,
+          # tvOS, watchOS, or visionOS simulator runtime is required.
+          xcrun simctl shutdown all >/dev/null 2>&1 || true
+          xcrun simctl delete all >/dev/null 2>&1 || true
+          xcrun simctl runtime delete all --dry-run || true
+          xcrun simctl runtime delete all || true
+          rm -rf "$HOME/Library/Developer/Xcode/DerivedData"
+          rm -rf "$HOME/Library/Developer/Xcode/DocumentationCache"
+          rm -rf "$HOME/Library/Caches/org.swift.swiftpm"
+          sleep 10
+          echo "Disk usage after cleanup:"
+          df -h /
+
       - name: Check out current WebKit
         uses: actions/checkout@v4
         with:
