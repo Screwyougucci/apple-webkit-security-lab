@@ -105,6 +105,11 @@ test("native workflows invoke the runner through bash because repository files a
 });
 
 
+test("native IPC uses the page CoreIPC singleton for registered object identifiers", () => {
+  assert.equal(patch.includes("const CoreIPC = new CoreIPCClass();"), false);
+  assert.ok(patch.includes("CoreIPC.objectIdentifiers.push('WebKit::WebTransportSessionIdentifier')"));
+});
+
 test("native macOS CI reclaims simulator storage and retries disk-full Xcode cache failures", () => {
   const root = path.join(__dirname, "..");
   const runner = fs.readFileSync(path.join(root, "tests", "run-webtransport-native-repro.sh"), "utf8");
