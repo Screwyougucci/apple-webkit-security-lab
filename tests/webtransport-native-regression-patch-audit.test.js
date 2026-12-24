@@ -123,3 +123,13 @@ test("native macOS CI reclaims simulator storage and retries disk-full Xcode cac
     assert.ok(workflow.includes("df -h /"));
   }
 });
+
+test("evidence ledger separates source findings from native reproduction and fix proof", () => {
+  const ledger = fs.readFileSync(path.join(__dirname, "..", "research", "webtransport-evidence-ledger.md"), "utf8");
+  assert.match(ledger, /source-confirmed security hypothesis; native impact not yet demonstrated/i);
+  assert.match(ledger, /E4 — vulnerable native behavior/);
+  assert.match(ledger, /E5 — fix effectiveness/);
+  assert.match(ledger, /A baseline build failure.*is \*\*inconclusive\*\*/);
+  assert.match(ledger, /A fixed run counts as \*\*passed\*\*/);
+  assert.match(ledger, /No result available yet/);
+});
