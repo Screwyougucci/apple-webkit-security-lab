@@ -18,7 +18,7 @@ index c7f30b878fac4ebd29c128ec895c9f28c491aeb7..00000000000000000000000000000000
 +#include <atomic>
  #import <WebKit/WKWebsiteDataStorePrivate.h>
  #import <WebKit/_WKInternalDebugFeature.h>
-@@ -1313,2 +1316,163 @@
+@@ -1313,2 +1316,166 @@
  }
 +static NSString *initializeWebTransportSessionScript(uint16_t port, uint16_t clientOriginPort, uint64_t pageProxyIdentifier, uint64_t sessionIdentifier)
 +{
@@ -175,6 +175,9 @@ index c7f30b878fac4ebd29c128ec895c9f28c491aeb7..00000000000000000000000000000000
 +        co_await group.awaitableFailure();
 +    });
 +    RetainPtr foreignResult = sendInitialize(foreignPageServer.port(), victimPageProxyIdentifier, 900002);
++    if ([foreignResult.get() isEqualToString:@"accepted"]) {
++        EXPECT_TRUE(Util::waitFor([&] { return victimReceivedChallenge; }, 20));
++    }
 +    EXPECT_WK_STREQ(foreignResult.get(), "rejected");
 +    EXPECT_FALSE(victimReceivedChallenge);
 +    EXPECT_FALSE(attackerReceivedChallenge);
