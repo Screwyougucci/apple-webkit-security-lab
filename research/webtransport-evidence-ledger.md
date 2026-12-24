@@ -53,18 +53,20 @@ Unknown/stale page-ID behavior is not substituted for the valid foreign-page-ID 
 
 ## CI evidence snapshot
 
-The following status snapshot was checked on 2026-12-24. Workflow statuses can change after this timestamp.
+The following status snapshot was checked on 2026-12-24 at approximately 00:50 UTC. Workflow statuses can change after this timestamp.
 
 | Run | Workflow | Status at snapshot | Interpretation |
 |---|---|---|---|
-| [#51469429560](https://github.com/Screwyougucci/apple-webkit-security-lab/actions/runs/51469429560) | Source audit | Passed | Source assertions and patch-shape checks only; no native behavior proof. |
-| [#51469433458](https://github.com/Screwyougucci/apple-webkit-security-lab/actions/runs/51469433458) | Combined native baseline then fix | In progress | Simulator cleanup and WebKit checkout completed; native build/test step was still running. No result available yet. |
-| [#51469429141](https://github.com/Screwyougucci/apple-webkit-security-lab/actions/runs/51469429141) | Standalone baseline | Cancelled | Not a test result. |
-| [#51468813182](https://github.com/Screwyougucci/apple-webkit-security-lab/actions/runs/51468813182) | Standalone baseline | In progress | Older duplicate native build; no result available at snapshot. |
-| [#51468664193](https://github.com/Screwyougucci/apple-webkit-security-lab/actions/runs/51468664193) | Standalone baseline | In progress | Older duplicate native build; no result available at snapshot. |
+| [#51476717549](https://github.com/Screwyougucci/apple-webkit-security-lab/actions/runs/51476717549) | Source audit | **Passed** on research-lab commit `fa22806723ae455fc3c49f18c707150e85d9b0d9` | Patch applicability, runner syntax, all source-boundary tests, expected unpatched source sentinel, and patched-source guard test passed. |
+| [#51474874594](https://github.com/Screwyougucci/apple-webkit-security-lab/actions/runs/51474874594) | Source audit | Failed | One new ledger assertion used lowercase `not a test result`, while the ledger uses `Not a test result.`. This was a case-sensitive test-fixture mismatch, not a WebKit source or native regression result. Corrected in commit `fa22806723ae455fc3c49f18c707150e85d9b0d9`; the subsequent source audit passed. |
+| [#51469433458](https://github.com/Screwyougucci/apple-webkit-security-lab/actions/runs/51469433458) | Combined native baseline then fix | In progress | WebKit checkout and simulator cleanup completed. The native build/test step remains active; no job logs or result artifacts were available at snapshot. |
+| [#51468813182](https://github.com/Screwyougucci/apple-webkit-security-lab/actions/runs/51468813182) | Standalone baseline | In progress | Native runner step remains active; no result artifacts available. This is an older duplicate baseline run. |
+| [#51468664193](https://github.com/Screwyougucci/apple-webkit-security-lab/actions/runs/51468664193) | Standalone baseline | In progress | Native runner step remains active; no result artifacts available. This is an older duplicate baseline run. |
+| [#51469429560](https://github.com/Screwyougucci/apple-webkit-security-lab/actions/runs/51469429560) | Source audit | Passed | Earlier source assertions and patch-shape checks only; no native behavior proof. |
+| [#51469429141](https://github.com/Screwyougucci/apple-webkit-security-lab/actions/runs/51469429141) | Standalone baseline | Run failed; job was cancelled | The only job concluded `cancelled`; this is not a native test failure or test result. |
 
-The source audit is green, but that does not upgrade the finding to E4 or E5. The combined native run is the meaningful next result because it uses one checkout to run the unpatched test and then apply the fix and run the same test.
-
+The latest source audit is green, including the ledger test that initially failed due to capitalization. The combined native run and two older baseline jobs have not returned native test output or artifacts. None can yet be counted as E4 or E5 evidence.
+ 
 ## Proposed fix
 
 Before `NetworkTransportSession::create`, reject the request unless:
