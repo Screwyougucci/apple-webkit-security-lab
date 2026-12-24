@@ -103,6 +103,7 @@ jobs:
           node --test tests/webtransport-network-boundary-audit.test.js
           node --test tests/webtransport-native-harness-audit.test.js
           node --test tests/webtransport-native-regression-patch-audit.test.js
+          node --test tests/webtransport-evidence-ledger-audit.test.js
           node --test tests/webtransport-fix-patch-audit.test.js
           # Baseline sentinel: the page-ID authorization assertion must fail
           # on current WebKit source until the receiver-side fix lands.
