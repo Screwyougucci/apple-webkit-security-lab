@@ -103,3 +103,18 @@ test("native workflows invoke the runner through bash because repository files a
   assert.ok(runtimeWorkflow.includes("bash tests/run-webtransport-native-repro.sh --both --webkit-dir WebKit"));
   assert.ok(baselineWorkflow.includes("bash tests/run-webtransport-native-repro.sh --baseline --webkit-dir WebKit"));
 });
+
+
+test("native macOS CI reclaims simulator storage and retries disk-full Xcode cache failures", () => {
+  const root = path.join(__dirname, "..");
+  const runner = fs.readFileSync(path.join(root, "tests", "run-webtransport-native-repro.sh"), "utf8");
+  const runtimeWorkflow = fs.readFileSync(path.join(root, ".github", "workflows", "webtransport-native-runtime.yml"), "utf8");
+  const baselineWorkflow = fs.readFileSync(path.join(root, ".github", "workflows", "webtransport-native-baseline.yml"), "utf8");
+  assert.match(runner, /No space left on device/);
+  assert.match(runner, /failed to allocate to CAS file/);
+  assert.ok(runner.includes('rm -rf "$HOME/Library/Developer/Xcode/DerivedData"'));
+  for (const workflow of [runtimeWorkflow, baselineWorkflow]) {
+    assert.ok(workflow.includes("xcrun simctl runtime delete all"));
+    assert.ok(workflow.includes("df -h /"));
+  }
+});
