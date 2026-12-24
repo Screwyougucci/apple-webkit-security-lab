@@ -27,6 +27,8 @@ test("native WebTransport patch has an authorized positive control and a foreign
   assert.ok(patch.includes('EXPECT_WK_STREQ(ownResult.get(), "accepted")'));
   assert.ok(patch.includes('EXPECT_WK_STREQ(foreignResult.get(), "rejected")'));
   assert.ok(patch.includes("EXPECT_FALSE(foreignServerAcceptedSession.load())"));
+  assert.ok(patch.includes('if ([foreignResult.get() isEqualToString:@"accepted"])'));
+  assert.ok(patch.includes("EXPECT_TRUE(Util::waitFor([&] { return victimReceivedChallenge; }, 20))"));
   assert.ok(patch.includes("co_await group.awaitableFailure()"));
 });
 
