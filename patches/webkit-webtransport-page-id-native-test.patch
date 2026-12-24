@@ -18,12 +18,11 @@ index c7f30b878fac4ebd29c128ec895c9f28c491aeb7..00000000000000000000000000000000
 +#include <atomic>
  #import <WebKit/WKWebsiteDataStorePrivate.h>
  #import <WebKit/_WKInternalDebugFeature.h>
-@@ -1313,2 +1316,166 @@
+@@ -1313,2 +1316,165 @@
  }
 +static NSString *initializeWebTransportSessionScript(uint16_t port, uint16_t clientOriginPort, uint64_t pageProxyIdentifier, uint64_t sessionIdentifier)
 +{
 +    return [NSString stringWithFormat:@""
-+        "const CoreIPC = new CoreIPCClass();"
 +        "const definition = Object.values(CoreIPC.messageByName).find(message =>"
 +        "    message.className === 'NetworkConnectionToWebProcess'"
 +        "    && message.functionName === 'InitializeWebTransportSession');"
