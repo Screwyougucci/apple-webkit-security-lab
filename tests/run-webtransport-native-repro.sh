@@ -78,7 +78,7 @@ build_webkit() {
         # during a large parallel WebKit build. Retry once with only the
         # disposable compiler/module caches cleared; preserve the first log.
         if grep -qE 'missing module cache key|module file is not available in the CAS|No space left on device|failed to allocate to CAS file' "$log"; then
-            echo "Detected a missing Swift/Clang module-cache object; preserving the failed log and retrying once with clean caches." >&2
+            echo "Detected a Swift/Clang module-cache or CAS resource failure; preserving the failed log and retrying once with clean caches." >&2
             mv "$log" "$log.first-attempt-failed"
             rm -rf "$HOME/Library/Developer/Xcode/DerivedData/CompilationCache.noindex"
             rm -rf "$HOME/Library/Developer/Xcode/DerivedData"
