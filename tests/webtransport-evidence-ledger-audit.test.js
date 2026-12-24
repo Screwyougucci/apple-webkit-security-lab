@@ -12,7 +12,7 @@ test("evidence ledger distinguishes source, harness, baseline and fix proof", ()
     "E4 — vulnerable native behavior",
     "E5 — fix effectiveness",
     "source-confirmed security hypothesis; native impact not yet demonstrated",
-    "not a test result",
+    "Not a test result",
     "No result available yet",
   ])
     assert.ok(ledger.includes(marker), `Missing evidence boundary: ${marker}`);
