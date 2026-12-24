@@ -27,6 +27,17 @@ This is not yet proof that an attacker can cause a victim WKWebView to receive a
 3. The WebSocket channel creation path uses that same process-scoped allow-list helper before creating a channel. This provides a nearby implementation precedent for the proposed WebTransport guard.
 4. The Cocoa WebTransport server-trust path carries the page ID into the authentication manager and UI-process challenge routing. The page lookup is global; source review did not find a sender-process ownership check in that downstream path.
 
+### Additional authorization-helper verification
+
+A follow-up read of WebKit `main` at commit `20addb72e9b62e6a09c07a62d9f338f9efd95d50` confirmed the helper semantics and lifecycle:
+
+- `NetworkProcess::allowsWebPageProxyIdentifier(processIdentifier, pageID)` first finds the allow-list keyed by the sending process identifier, then requires that the set contains the supplied page ID. A missing process entry or foreign page ID returns false.
+- The helper returns true for an empty optional page ID, but `InitializeWebTransportSession` declares `WebPageProxyIdentifier pageID` as a non-optional IPC argument and the receiver accepts `WebPageProxyIdentifier&& pageID`. The empty-optional exception therefore does not apply to this endpoint.
+- The UI process populates the NetworkProcess allow-list when it associates a page with a WebContent process. The allow-list is cleared when that NetworkProcess connection is removed.
+- The WebTransport Cocoa TLS verifier passes the same page ID to `AuthenticationManager`; the manager sends it to `NetworkProcessProxy::didReceiveAuthenticationChallenge`; the UI process resolves it through `WebProcessProxy::webPage(pageID)` and dispatches the challenge to that page's navigation client.
+
+This validates that the proposed guard uses an existing process-ownership boundary, rather than an invented policy. This source snapshot is a follow-up source review and is not asserted to be the exact WebKit revision used by the still-running native jobs; those jobs must preserve their own checkout SHA in their result artifacts.
+
 Relevant upstream source:
 - [NetworkConnectionToWebProcess IPC declaration](https://github.com/WebKit/WebKit/blob/main/Source/WebKit/NetworkProcess/NetworkConnectionToWebProcess.messages.in)
 - [NetworkConnectionToWebProcess implementation](https://github.com/WebKit/WebKit/blob/main/Source/WebKit/NetworkProcess/NetworkConnectionToWebProcess.cpp)
