@@ -16,6 +16,7 @@ index c7f30b878fac4ebd29c128ec895c9f28c491aeb7..00000000000000000000000000000000
 +#import <WebKit/WKWebViewPrivate.h>
 +#import <WebKit/WKWebViewPrivateForTesting.h>
 +#include <atomic>
++#include <memory>
  #import <WebKit/WKWebsiteDataStorePrivate.h>
  #import <WebKit/_WKInternalDebugFeature.h>
 @@ -1313,2 +1316,165 @@
@@ -94,9 +95,9 @@ index c7f30b878fac4ebd29c128ec895c9f28c491aeb7..00000000000000000000000000000000
 +    victimConfiguration.get().websiteDataStore = [WKWebsiteDataStore nonPersistentDataStore];
 +    setFeatureEnabled(victimConfiguration.get(), @"WebTransportEnabled", true);
 +
-+    __block bool attackerReceivedChallenge = false;
-+    __block bool victimReceivedChallenge = false;
-+    __block uint16_t expectedChallengePort = 0;
++    auto attackerReceivedChallenge = std::make_shared<std::atomic<bool>>(false);
++    auto victimReceivedChallenge = std::make_shared<std::atomic<bool>>(false);
++    auto expectedChallengePort = std::make_shared<std::atomic<uint16_t>>(0);
 +    uint16_t pageServerPort = pageServer.port();
 +
 +    auto [victimView, victimDelegate] = siteIsolatedViewAndDelegate(victimConfiguration);
@@ -105,8 +106,8 @@ index c7f30b878fac4ebd29c128ec895c9f28c491aeb7..00000000000000000000000000000000
 +            completionHandler(NSURLSessionAuthChallengeUseCredential, [NSURLCredential credentialForTrust:challenge.protectionSpace.serverTrust]);
 +            return;
 +        }
-+        validateChallenge(challenge, expectedChallengePort);
-+        victimReceivedChallenge = true;
++        validateChallenge(challenge, expectedChallengePort->load());
++        victimReceivedChallenge->store(true);
 +        completionHandler(NSURLSessionAuthChallengeUseCredential, [NSURLCredential credentialForTrust:challenge.protectionSpace.serverTrust]);
 +    };
 +    [victimView loadRequest:[NSURLRequest requestWithURL:[NSURL URLWithString:[NSString stringWithFormat:@"https://127.0.0.1:%u/victim", pageServerPort]]]];
@@ -122,7 +123,7 @@ index c7f30b878fac4ebd29c128ec895c9f28c491aeb7..00000000000000000000000000000000
 +            return;
 +        }
 +        validateChallenge(challenge, expectedChallengePort);
-+        attackerReceivedChallenge = true;
++        attackerReceivedChallenge->store(true);
 +        completionHandler(NSURLSessionAuthChallengeUseCredential, [NSURLCredential credentialForTrust:challenge.protectionSpace.serverTrust]);
 +    };
 +    [attackerView loadRequest:[NSURLRequest requestWithURL:[NSURL URLWithString:[NSString stringWithFormat:@"https://localhost:%u/attacker", pageServerPort]]]];
@@ -133,7 +134,7 @@ index c7f30b878fac4ebd29c128ec895c9f28c491aeb7..00000000000000000000000000000000
 +    EXPECT_NE(attackerPageProxyIdentifier, victimPageProxyIdentifier);
 +
 +    auto sendInitialize = [&](uint16_t port, uint64_t pageProxyIdentifier, uint64_t sessionIdentifier) -> RetainPtr<NSString> {
-+        expectedChallengePort = port;
++        expectedChallengePort->store(port);
 +        NSString *script = initializeWebTransportSessionScript(port, pageServerPort, pageProxyIdentifier, sessionIdentifier);
 +        __block bool completed = false;
 +        __block RetainPtr<NSString> scriptResult;
@@ -155,14 +156,14 @@ index c7f30b878fac4ebd29c128ec895c9f28c491aeb7..00000000000000000000000000000000
 +    RetainPtr ownResult = sendInitialize(ownPageServer.port(), attackerPageProxyIdentifier, 900001);
 +    EXPECT_WK_STREQ(ownResult.get(), "accepted");
 +    EXPECT_TRUE(Util::waitFor([&] {
-+        return attackerReceivedChallenge && ownServerAcceptedSession.load();
++        return attackerReceivedChallenge->load() && ownServerAcceptedSession.load();
 +    }, 20));
-+    EXPECT_TRUE(attackerReceivedChallenge);
++    EXPECT_TRUE(attackerReceivedChallenge->load());
 +    EXPECT_TRUE(ownServerAcceptedSession.load());
-+    EXPECT_FALSE(victimReceivedChallenge);
++    EXPECT_FALSE(victimReceivedChallenge->load());
 +
-+    attackerReceivedChallenge = false;
-+    victimReceivedChallenge = false;
++    attackerReceivedChallenge->store(false);
++    victimReceivedChallenge->store(false);
 +
 +    // Security case: the attacker process supplies the victim's valid page ID.
 +    // On the unpatched baseline, the victim delegate is expected to receive this
@@ -175,11 +176,11 @@ index c7f30b878fac4ebd29c128ec895c9f28c491aeb7..00000000000000000000000000000000
 +    });
 +    RetainPtr foreignResult = sendInitialize(foreignPageServer.port(), victimPageProxyIdentifier, 900002);
 +    if ([foreignResult.get() isEqualToString:@"accepted"]) {
-+        EXPECT_TRUE(Util::waitFor([&] { return victimReceivedChallenge; }, 20));
++        EXPECT_TRUE(Util::waitFor([&] { return victimReceivedChallenge->load(); }, 20));
 +    }
 +    EXPECT_WK_STREQ(foreignResult.get(), "rejected");
 +    EXPECT_FALSE(victimReceivedChallenge);
-+    EXPECT_FALSE(attackerReceivedChallenge);
++    EXPECT_FALSE(attackerReceivedChallenge->load());
 +    EXPECT_FALSE(foreignServerAcceptedSession.load());
 +}
 +
