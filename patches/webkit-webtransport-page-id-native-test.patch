@@ -122,7 +122,7 @@ index c7f30b878fac4ebd29c128ec895c9f28c491aeb7..00000000000000000000000000000000
 +            completionHandler(NSURLSessionAuthChallengeUseCredential, [NSURLCredential credentialForTrust:challenge.protectionSpace.serverTrust]);
 +            return;
 +        }
-+        validateChallenge(challenge, expectedChallengePort);
++        validateChallenge(challenge, expectedChallengePort->load());
 +        attackerReceivedChallenge->store(true);
 +        completionHandler(NSURLSessionAuthChallengeUseCredential, [NSURLCredential credentialForTrust:challenge.protectionSpace.serverTrust]);
 +    };
@@ -179,7 +179,7 @@ index c7f30b878fac4ebd29c128ec895c9f28c491aeb7..00000000000000000000000000000000
 +        EXPECT_TRUE(Util::waitFor([&] { return victimReceivedChallenge->load(); }, 20));
 +    }
 +    EXPECT_WK_STREQ(foreignResult.get(), "rejected");
-+    EXPECT_FALSE(victimReceivedChallenge);
++    EXPECT_FALSE(victimReceivedChallenge->load());
 +    EXPECT_FALSE(attackerReceivedChallenge->load());
 +    EXPECT_FALSE(foreignServerAcceptedSession.load());
 +}
