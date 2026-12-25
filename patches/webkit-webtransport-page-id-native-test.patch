@@ -9,7 +9,7 @@ index c7f30b878fac4ebd29c128ec895c9f28c491aeb7..00000000000000000000000000000000
  #import "Helpers/cocoa/TestUIDelegate.h"
  #import "Helpers/cocoa/TestWKWebView.h"
  #import "Helpers/cocoa/WebTransportServer.h"
-@@ -42,5 +43,8 @@
+@@ -42,5 +43,9 @@
  #import <Network/Network.h>
  #import <WebKit/WKPreferencesPrivate.h>
  #import <WebKit/WKWebViewConfigurationPrivate.h>
