@@ -17,8 +17,8 @@ test("native WebTransport patch uses a two-process attacker/victim setup", () =>
 test("native WebTransport patch has an authorized positive control and a foreign-page regression case", () => {
   assert.ok(patch.includes("sendInitialize(ownPageServer.port(), attackerPageProxyIdentifier, 900001)"));
   assert.ok(patch.includes("sendInitialize(foreignPageServer.port(), victimPageProxyIdentifier, 900002)"));
-  assert.ok(patch.includes("EXPECT_TRUE(attackerReceivedChallenge)"));
-  assert.ok(patch.includes("EXPECT_FALSE(victimReceivedChallenge)"));
+  assert.ok(patch.includes("EXPECT_TRUE(attackerReceivedChallenge->load())"));
+  assert.ok(patch.includes("EXPECT_FALSE(victimReceivedChallenge->load())"));
   assert.ok(patch.includes("std::atomic<bool>"));
   assert.ok(patch.includes("Util::waitFor"));
   assert.ok(patch.includes("definition.replyArguments[0].name"));
@@ -28,8 +28,9 @@ test("native WebTransport patch has an authorized positive control and a foreign
   assert.ok(patch.includes('EXPECT_WK_STREQ(foreignResult.get(), "rejected")'));
   assert.ok(patch.includes("EXPECT_FALSE(foreignServerAcceptedSession.load())"));
   assert.ok(patch.includes('if ([foreignResult.get() isEqualToString:@"accepted"])'));
-  assert.ok(patch.includes("EXPECT_TRUE(Util::waitFor([&] { return victimReceivedChallenge; }, 20))"));
+  assert.ok(patch.includes("EXPECT_TRUE(Util::waitFor([&] { return victimReceivedChallenge->load(); }, 20))"));
   assert.ok(patch.includes("co_await group.awaitableFailure()"));
+  assert.ok(patch.includes("validateChallenge(challenge, expectedChallengePort->load())"));
 });
 
 test("CoreIPC payload is serialized before the native test sends it", () => {
@@ -131,5 +132,5 @@ test("evidence ledger separates source findings from native reproduction and fix
   assert.match(ledger, /E5 — fix effectiveness/);
   assert.match(ledger, /A baseline build failure.*is \*\*inconclusive\*\*/);
   assert.match(ledger, /A fixed run counts as \*\*passed\*\*/);
-  assert.match(ledger, /No result available yet/);
+  assert.match(ledger, /native test output or artifacts/);
 });
